@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+
+{% block title %}Folders - Project Management System{% endblock %}
+
+{% block content %}
+<div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.5rem;">
+    <h1>📁 Folders</h1>
+    <a href="{{ url_for('create_folder') }}" class="btn btn-success">+ New Folder</a>
+</div>
+
+{% if folders %}
+    <div class="grid-3">
+        {% for folder in folders %}
+        {% set folder_url = url_for('view_folder', folder_id=folder.id) %}
+        <div class="card" style="cursor: pointer;" onclick="window.location='{{ folder_url }}'">
+            <h3 style="margin-bottom: 0.5rem;">📁 {{ folder.name }}</h3>
+            {% if folder.description %}
+                <p style="color: #718096; font-size: 0.9rem;">{{ folder.description }}</p>
+            {% endif %}
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 1rem;">
+                <span style="font-size: 0.85rem; color: #718096;">
+                    {{ folder.task_ids|length }} tasks
+                </span>
+                <div>
+                    <a href="{{ folder_url }}" class="btn btn-primary btn-sm">View</a>
+                    <a href="{{ url_for('delete_folder', folder_id=folder.id) }}" 
+                       class="btn btn-danger btn-sm"
+                       onclick="return confirm('Delete this folder?')">Delete</a>
+                </div>
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+{% else %}
+    <div class="card">
+        <div class="empty-state">
+            <p>No folders yet. <a href="{{ url_for('create_folder') }}">Create your first folder!</a></p>
+        </div>
+    </div>
+{% endif %}
+{% endblock %}

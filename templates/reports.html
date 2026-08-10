@@ -1,0 +1,110 @@
+{% extends "base.html" %}
+
+{% block title %}Reports - Project Management System{% endblock %}
+
+{% block content %}
+<div class="section-header">
+    <h1>📊 Reports & Analytics</h1>
+    <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
+        <a href="{{ url_for('reports_date_range') }}" class="btn btn-primary">📅 Date Range</a>
+        <a href="{{ url_for('reports') }}" class="btn btn-outline">📊 Overall</a>
+    </div>
+</div>
+
+<div class="grid-3">
+    <div class="stat-card">
+        <div class="stat-number">{{ total_tasks }}</div>
+        <div class="stat-label">Total Tasks</div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-number">{{ completion_rate }}%</div>
+        <div class="stat-label">Completion Rate</div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-number">{{ completed_tasks }}</div>
+        <div class="stat-label">Completed Tasks</div>
+    </div>
+</div>
+
+<div class="grid-3">
+    <div class="card">
+        <h3 class="card-title">📊 Status Breakdown</h3>
+        {% for status, count in status_counts.items() %}
+            <div style="display: flex; justify-content: space-between; padding: 0.4rem 0; border-bottom: 1px solid #f1f5f9;">
+                <span class="text-muted">{{ status.replace('_', ' ') }}</span>
+                <span><strong>{{ count }}</strong></span>
+            </div>
+        {% endfor %}
+    </div>
+    <div class="card">
+        <h3 class="card-title">🎯 Priority Breakdown</h3>
+        {% for priority, count in priority_counts.items() %}
+            <div style="display: flex; justify-content: space-between; padding: 0.4rem 0; border-bottom: 1px solid #f1f5f9;">
+                <span class="priority-{{ priority }}">{{ priority }}</span>
+                <span><strong>{{ count }}</strong></span>
+            </div>
+        {% endfor %}
+    </div>
+    <div class="card">
+        <h3 class="card-title">⏰ Time by Folder</h3>
+        {% for item in folder_time %}
+            <div style="display: flex; justify-content: space-between; padding: 0.4rem 0; border-bottom: 1px solid #f1f5f9;">
+                <span class="text-muted">{{ item.name }}</span>
+                <span><strong>{{ item.hours }}h</strong></span>
+            </div>
+        {% endfor %}
+    </div>
+</div>
+
+<div class="card">
+    <h2 class="card-title">⚠️ Overdue Tasks</h2>
+    {% if overdue_tasks %}
+        {% for task in overdue_tasks %}
+        <div class="task-item">
+            <div>
+                <a href="{{ url_for('view_task', task_id=task.id) }}" style="text-decoration: none; color: #dc2626; font-weight: 500;">
+                    {{ task.title }}
+                </a>
+                <span class="task-status status-{{ task.status }}">{{ task.status.replace('_', ' ') }}</span>
+                <span class="text-muted" style="font-size: 0.8rem; margin-left: 0.5rem;">
+                    📅 {{ task.due_date|ph_date }}
+                </span>
+            </div>
+            <a href="{{ url_for('view_task', task_id=task.id) }}" class="btn btn-primary btn-sm">View</a>
+        </div>
+        {% endfor %}
+    {% else %}
+        <div class="empty-state">
+            <p>🎉 No overdue tasks! Great job!</p>
+        </div>
+    {% endif %}
+</div>
+
+<div class="card">
+    <h2 class="card-title">📁 Folder Statistics</h2>
+    <div style="overflow-x: auto;">
+        <table style="width: 100%; border-collapse: collapse;">
+            <thead>
+                <tr style="background: #f8fafc; border-bottom: 2px solid #e2e8f0;">
+                    <th style="padding: 0.75rem; text-align: left;">Folder</th>
+                    <th style="padding: 0.75rem; text-align: center;">Tasks</th>
+                    <th style="padding: 0.75rem; text-align: center;">Completed</th>
+                    <th style="padding: 0.75rem; text-align: center;">Rate</th>
+                    <th style="padding: 0.75rem; text-align: center;">Hours</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for stats in folder_stats %}
+                <tr style="border-bottom: 1px solid #f1f5f9;">
+                    <td style="padding: 0.75rem;">📁 {{ stats.folder_name }}</td>
+                    <td style="padding: 0.75rem; text-align: center;">{{ stats.task_count }}</td>
+                    <td style="padding: 0.75rem; text-align: center;">{{ stats.completed_tasks }}</td>
+                    <td style="padding: 0.75rem; text-align: center;">{{ stats.completion_rate }}%</td>
+                    <td style="padding: 0.75rem; text-align: center;">{{ stats.total_time_hours }}h</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}

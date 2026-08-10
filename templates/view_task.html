@@ -1,0 +1,327 @@
+{% extends "base.html" %}
+
+{% block title %}{{ task.title }} - Project Management System{% endblock %}
+
+{% block content %}
+<div class="section-header">
+    <div>
+        <h1>📌 {{ task.title }}</h1>
+        <div style="display: flex; gap: 0.75rem; flex-wrap: wrap; margin-top: 0.5rem;">
+            <span class="task-status status-{{ task.status }}">{{ task.status.replace('_', ' ') }}</span>
+            <span class="priority-{{ task.priority }}">Priority: {{ task.priority }}</span>
+            {% if task.due_date %}
+                <span class="text-muted">📅 Due: {{ task.due_date|ph_date }}</span>
+            {% endif %}
+            <span class="text-muted">⏱️ {{ task.get_total_time_hours() }}h total</span>
+        </div>
+        {% if task.description %}
+            <p style="margin-top: 0.75rem; color: #334155;">{{ task.description }}</p>
+        {% endif %}
+        <div style="margin-top: 0.5rem;">
+            {% for tag in task.tags %}
+                <span class="tag">#{{ tag }}</span>
+            {% endfor %}
+        </div>
+    </div>
+    <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
+        <a href="{{ url_for('edit_task', task_id=task.id) }}" class="btn btn-primary">✏️ Edit</a>
+        <a href="{{ url_for('delete_task', task_id=task.id) }}" 
+           class="btn btn-danger"
+           onclick="return confirm('Delete task \'{{ task.title }}\'? This action cannot be undone.')">🗑️ Delete</a>
+    </div>
+</div>
+
+<div class="grid-3">
+    <!-- Timer Section -->
+    <div class="card">
+        <h3 class="card-title">⏱️ Live Timer</h3>
+        <div id="timer-section">
+            <div id="timer-status" style="text-align: center; padding: 0.5rem 0;">
+                <div id="timer-display" style="font-size: 2.5rem; font-weight: 700; color: #3b82f6; font-variant-numeric: tabular-nums; font-family: monospace;">
+                    00:00:00
+                </div>
+                <div id="timer-description" style="margin-top: 0.25rem; font-size: 0.85rem; color: #64748b;">
+                    Click "Start Timer" to begin tracking
+                </div>
+            </div>
+            
+            <div style="display: flex; gap: 0.5rem; margin-top: 0.75rem; flex-wrap: wrap;">
+                <button id="start-timer-btn" class="btn btn-success" style="flex: 1;" onclick="startTimer('{{ task.id }}')">
+                    ▶️ Start Timer
+                </button>
+                <button id="stop-timer-btn" class="btn btn-danger" style="flex: 1; display: none;" onclick="stopTimer('{{ task.id }}')">
+                    ⏹️ Stop Timer
+                </button>
+                <button id="cancel-timer-btn" class="btn btn-outline" style="flex: 0.5; display: none;" onclick="cancelTimer('{{ task.id }}')">
+                    ✖ Cancel
+                </button>
+            </div>
+            
+            <div id="timer-message" style="margin-top: 0.5rem; font-size: 0.85rem; text-align: center; min-height: 1.5rem;"></div>
+        </div>
+    </div>
+    
+    <!-- Add Time Entry (Manual) -->
+    <div class="card">
+        <h3 class="card-title">📝 Manual Entry</h3>
+        <form method="POST" action="{{ url_for('add_time_entry', task_id=task.id) }}">
+            <div class="form-group">
+                <label for="duration">Duration (minutes)</label>
+                <input type="number" id="duration" name="duration" step="0.5" min="0.5" placeholder="e.g. 30" required>
+            </div>
+            <div class="form-group">
+                <label for="description">Description</label>
+                <input type="text" id="description" name="description" placeholder="What did you work on?">
+            </div>
+            <button type="submit" class="btn btn-primary" style="width: 100%;">Add Time</button>
+        </form>
+    </div>
+    
+    <!-- Move to Folder -->
+    <div class="card">
+        <h3 class="card-title">📁 Move Task</h3>
+        <form method="POST" action="{{ url_for('move_task', task_id=task.id) }}">
+            <div class="form-group">
+                <label for="folder_id">Select Folder</label>
+                <select id="folder_id" name="folder_id" required>
+                    <option value="">Choose a folder...</option>
+                    {% for folder in pm.list_folders() %}
+                        <option value="{{ folder.id }}">{{ folder.name }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <button type="submit" class="btn btn-primary" style="width: 100%;">Move Task</button>
+        </form>
+    </div>
+</div>
+
+<!-- Task Info -->
+<div class="card">
+    <h2 class="card-title">📊 Task Details</h2>
+    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1rem;">
+        <div>
+            <p><span class="text-muted">Created</span><br><strong>{{ task.created_at|ph_datetime }}</strong></p>
+        </div>
+        <div>
+            <p><span class="text-muted">Last Updated</span><br><strong>{{ task.updated_at|ph_datetime }}</strong></p>
+        </div>
+        <div>
+            <p><span class="text-muted">Time Entries</span><br><strong>{{ task.time_entries|length }}</strong></p>
+        </div>
+        <div>
+            <p><span class="text-muted">Total Time</span><br><strong>{{ task.get_total_time_hours() }} hours</strong></p>
+        </div>
+    </div>
+</div>
+
+<!-- Time Entries -->
+<div class="card">
+    <h2 class="card-title">⏱️ Time Entries</h2>
+    {% if task.time_entries %}
+        {% for entry in task.time_entries|reverse %}
+        <div class="time-entry">
+            <div>
+                <strong>{{ entry.duration_minutes }} min</strong>
+                <span class="text-muted" style="margin-left: 0.75rem; font-size: 0.85rem;">
+                    {{ entry.start_time|ph_time }} → {{ entry.end_time|ph_time }}
+                </span>
+                {% if entry.description %}
+                    <span style="color: #334155; font-size: 0.9rem; margin-left: 1rem;">{{ entry.description }}</span>
+                {% endif %}
+            </div>
+            <span class="text-muted" style="font-size: 0.7rem;">{{ entry.created_at|ph_date }}</span>
+        </div>
+        {% endfor %}
+    {% else %}
+        <div class="empty-state">
+            <p>No time entries yet. Start tracking your time now!</p>
+        </div>
+    {% endif %}
+</div>
+
+<script>
+// Timer functionality
+let timerInterval = null;
+let isTimerRunning = false;
+
+// Check if timer is already running on page load
+document.addEventListener('DOMContentLoaded', function() {
+    checkTimerStatus('{{ task.id }}');
+});
+
+function checkTimerStatus(taskId) {
+    fetch(`/task/${taskId}/timer/status`)
+        .then(response => response.json())
+        .then(data => {
+            if (data.is_running) {
+                // Timer is running, update UI
+                isTimerRunning = true;
+                document.getElementById('start-timer-btn').style.display = 'none';
+                document.getElementById('stop-timer-btn').style.display = 'block';
+                document.getElementById('cancel-timer-btn').style.display = 'block';
+                document.getElementById('timer-description').textContent = '⏱️ Timer running...';
+                
+                // Set start time and start updating
+                const startTime = new Date(data.start_time);
+                startTimerDisplay(startTime);
+                showMessage('Timer is running', 'success');
+            }
+        })
+        .catch(error => console.error('Error checking timer status:', error));
+}
+
+function startTimer(taskId) {
+    fetch(`/task/${taskId}/timer/start`, {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json'
+        }
+    })
+    .then(response => response.json())
+    .then(data => {
+        if (data.success) {
+            isTimerRunning = true;
+            document.getElementById('start-timer-btn').style.display = 'none';
+            document.getElementById('stop-timer-btn').style.display = 'block';
+            document.getElementById('cancel-timer-btn').style.display = 'block';
+            document.getElementById('timer-description').textContent = '⏱️ Timer running...';
+            document.getElementById('timer-display').style.borderColor = '#22c55e';
+            showMessage('Timer started!', 'success');
+            
+            const startTime = new Date(data.start_time);
+            startTimerDisplay(startTime);
+        } else {
+            showMessage(data.error || 'Error starting timer', 'error');
+        }
+    })
+    .catch(error => {
+        console.error('Error:', error);
+        showMessage('Error starting timer', 'error');
+    });
+}
+
+function startTimerDisplay(startTime) {
+    // Clear any existing interval
+    if (timerInterval) {
+        clearInterval(timerInterval);
+    }
+    
+    // Update display every second
+    timerInterval = setInterval(function() {
+        const now = new Date();
+        const diff = (now - startTime) / 1000; // seconds
+        const hours = Math.floor(diff / 3600);
+        const minutes = Math.floor((diff % 3600) / 60);
+        const seconds = Math.floor(diff % 60);
+        
+        const display = document.getElementById('timer-display');
+        display.textContent = `${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
+    }, 1000);
+}
+
+function stopTimer(taskId) {
+    // Show prompt for description
+    const description = prompt('Enter a description for this time entry:', `Worked on {{ task.title }}`);
+    if (description === null) {
+        return; // User cancelled
+    }
+    
+    // Create form data
+    const formData = new FormData();
+    formData.append('description', description);
+    
+    fetch(`/task/${taskId}/timer/stop`, {
+        method: 'POST',
+        body: formData
+    })
+    .then(response => response.json())
+    .then(data => {
+        if (data.success) {
+            isTimerRunning = false;
+            document.getElementById('start-timer-btn').style.display = 'block';
+            document.getElementById('stop-timer-btn').style.display = 'none';
+            document.getElementById('cancel-timer-btn').style.display = 'none';
+            document.getElementById('timer-description').textContent = '✅ Timer stopped';
+            document.getElementById('timer-display').textContent = '00:00:00';
+            document.getElementById('timer-display').style.borderColor = '#e2e8f0';
+            showMessage(`Timer stopped! ${data.duration_minutes} minutes logged.`, 'success');
+            
+            if (timerInterval) {
+                clearInterval(timerInterval);
+                timerInterval = null;
+            }
+            
+            // Refresh the page to show new time entry
+            setTimeout(() => {
+                location.reload();
+            }, 1500);
+        } else {
+            showMessage(data.error || 'Error stopping timer', 'error');
+        }
+    })
+    .catch(error => {
+        console.error('Error:', error);
+        showMessage('Error stopping timer', 'error');
+    });
+}
+
+function cancelTimer(taskId) {
+    if (!confirm('Cancel the running timer without saving?')) {
+        return;
+    }
+    
+    fetch(`/task/${taskId}/timer/cancel`, {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json'
+        }
+    })
+    .then(response => response.json())
+    .then(data => {
+        if (data.success) {
+            isTimerRunning = false;
+            document.getElementById('start-timer-btn').style.display = 'block';
+            document.getElementById('stop-timer-btn').style.display = 'none';
+            document.getElementById('cancel-timer-btn').style.display = 'none';
+            document.getElementById('timer-description').textContent = '⏹️ Timer cancelled';
+            document.getElementById('timer-display').textContent = '00:00:00';
+            document.getElementById('timer-display').style.borderColor = '#e2e8f0';
+            showMessage('Timer cancelled', 'warning');
+            
+            if (timerInterval) {
+                clearInterval(timerInterval);
+                timerInterval = null;
+            }
+        } else {
+            showMessage(data.error || 'Error cancelling timer', 'error');
+        }
+    })
+    .catch(error => {
+        console.error('Error:', error);
+        showMessage('Error cancelling timer', 'error');
+    });
+}
+
+function showMessage(message, type) {
+    const msgDiv = document.getElementById('timer-message');
+    msgDiv.textContent = message;
+    msgDiv.style.color = type === 'success' ? '#16a34a' : type === 'error' ? '#dc2626' : '#d97706';
+    
+    // Clear message after 5 seconds
+    setTimeout(() => {
+        if (msgDiv.textContent === message) {
+            msgDiv.textContent = '';
+        }
+    }, 5000);
+}
+
+// Handle page unload - warn if timer is running
+window.addEventListener('beforeunload', function(e) {
+    if (isTimerRunning) {
+        e.preventDefault();
+        e.returnValue = 'You have a timer running. Are you sure you want to leave?';
+        return e.returnValue;
+    }
+});
+</script>
+{% endblock %}

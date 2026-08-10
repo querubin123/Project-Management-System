@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+
+{% block title %}{{ folder.name }} - Project Management System{% endblock %}
+
+{% block content %}
+<div style="display: flex; justify-content: space-between; align-items: start; margin-bottom: 1.5rem;">
+    <div>
+        <h1>📁 {{ folder.name }}</h1>
+        {% if folder.description %}
+            <p style="color: #718096;">{{ folder.description }}</p>
+        {% endif %}
+        <div style="display: flex; gap: 1rem; margin-top: 0.5rem;">
+            <span style="font-size: 0.9rem; color: #718096;">Tasks: {{ stats.task_count }}</span>
+            <span style="font-size: 0.9rem; color: #718096;">Completed: {{ stats.completed_tasks }}</span>
+            <span style="font-size: 0.9rem; color: #718096;">Hours: {{ stats.total_time_hours }}h</span>
+        </div>
+    </div>
+    <div>
+        <a href="{{ url_for('create_task') }}?folder_id={{ folder.id }}" class="btn btn-success">+ New Task</a>
+        <a href="{{ url_for('delete_folder', folder_id=folder.id) }}" 
+           class="btn btn-danger"
+           onclick="return confirm('Delete this folder?')">Delete</a>
+    </div>
+</div>
+
+<div class="card">
+    <h2 class="card-title">Tasks in this folder</h2>
+    {% if tasks %}
+        {% for task in tasks %}
+        <div class="task-item">
+            <div>
+                <a href="{{ url_for('view_task', task_id=task.id) }}" style="text-decoration: none; color: #1a1a2e; font-weight: 500;">
+                    {{ task.title }}
+                </a>
+                <span class="task-status status-{{ task.status }}">{{ task.status.replace('_', ' ') }}</span>
+                <span class="priority-{{ task.priority }}">{{ task.priority }}</span>
+                {% for tag in task.tags %}
+                    <span class="tag">{{ tag }}</span>
+                {% endfor %}
+            </div>
+            <div>
+                <span style="font-size: 0.85rem; color: #718096; margin-right: 1rem;">
+                    {{ task.get_total_time_hours() }}h
+                </span>
+                <a href="{{ url_for('view_task', task_id=task.id) }}" class="btn btn-primary btn-sm">View</a>
+            </div>
+        </div>
+        {% endfor %}
+    {% else %}
+        <div class="empty-state">
+            <p>No tasks in this folder. <a href="{{ url_for('create_task') }}?folder_id={{ folder.id }}">Create one!</a></p>
+        </div>
+    {% endif %}
+</div>
+{% endblock %}

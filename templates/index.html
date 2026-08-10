@@ -1,0 +1,81 @@
+{% extends "base.html" %}
+
+{% block title %}Dashboard - Project Management System{% endblock %}
+
+{% block content %}
+<h1 style="font-size: 1.75rem; font-weight: 700; margin-bottom: 1.5rem;">📊 Dashboard</h1>
+
+<div class="grid-3">
+    <div class="stat-card">
+        <div class="stat-number">{{ total_tasks }}</div>
+        <div class="stat-label">Total Tasks</div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-number">{{ completed_tasks }}</div>
+        <div class="stat-label">Completed</div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-number">{{ in_progress_tasks }}</div>
+        <div class="stat-label">In Progress</div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-number">{{ pending_tasks }}</div>
+        <div class="stat-label">Pending</div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-number">{{ overdue_tasks }}</div>
+        <div class="stat-label">Overdue</div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-number">{{ total_time_hours }}</div>
+        <div class="stat-label">Total Hours Tracked</div>
+    </div>
+</div>
+
+<div class="card">
+    <div class="section-header" style="margin-bottom: 1rem;">
+        <h2 class="card-title" style="margin-bottom: 0;">📌 Recent Tasks</h2>
+        <a href="{{ url_for('tasks') }}" class="btn btn-primary btn-sm">View All</a>
+    </div>
+    {% if recent_tasks %}
+        {% for task in recent_tasks %}
+        <div class="task-item">
+            <div>
+                <a href="{{ url_for('view_task', task_id=task.id) }}" style="text-decoration: none; color: #0f172a; font-weight: 500;">
+                    {{ task.title }}
+                </a>
+                <span class="task-status status-{{ task.status }}">{{ task.status.replace('_', ' ') }}</span>
+                {% for tag in task.tags[:2] %}
+                    <span class="tag">{{ tag }}</span>
+                {% endfor %}
+                <span class="text-muted" style="font-size: 0.75rem; margin-left: 0.5rem;">{{ task.updated_at|ph_date }}</span>
+            </div>
+            <div>
+                <span class="text-muted" style="margin-right: 1rem; font-size: 0.85rem;">
+                    {{ task.get_total_time_hours() }}h
+                </span>
+                <a href="{{ url_for('view_task', task_id=task.id) }}" class="btn btn-primary btn-sm">View</a>
+            </div>
+        </div>
+        {% endfor %}
+    {% else %}
+        <div class="empty-state">
+            <p>No tasks yet. <a href="{{ url_for('create_task') }}" style="color: #3b82f6; text-decoration: none; font-weight: 500;">Create your first task!</a></p>
+        </div>
+    {% endif %}
+</div>
+
+<div class="card">
+    <div class="section-header" style="margin-bottom: 1rem;">
+        <h2 class="card-title" style="margin-bottom: 0;">🚀 Quick Actions</h2>
+    </div>
+    <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
+        <a href="{{ url_for('create_task') }}" class="btn btn-success">+ New Task</a>
+        <a href="{{ url_for('create_folder') }}" class="btn btn-primary">+ New Folder</a>
+        <a href="{{ url_for('tasks', status='pending') }}" class="btn btn-warning">Pending Tasks</a>
+        <a href="{{ url_for('tasks', status='in_progress') }}" class="btn btn-primary">In Progress</a>
+        <a href="{{ url_for('tasks', status='completed') }}" class="btn btn-success">Completed</a>
+        <a href="{{ url_for('reports_date_range') }}" class="btn btn-outline">📅 Date Reports</a>
+    </div>
+</div>
+{% endblock %}

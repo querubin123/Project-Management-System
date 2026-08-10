@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+
+{% block title %}Create Folder - Project Management System{% endblock %}
+
+{% block content %}
+<div class="card" style="max-width: 600px; margin: 0 auto;">
+    <h1 style="margin-bottom: 1.5rem;">📁 Create New Folder</h1>
+    
+    <form method="POST">
+        <div class="form-group">
+            <label for="name">Folder Name *</label>
+            <input type="text" id="name" name="name" required>
+        </div>
+        
+        <div class="form-group">
+            <label for="description">Description</label>
+            <textarea id="description" name="description" rows="3"></textarea>
+        </div>
+        
+        <div class="form-group">
+            <label for="parent_id">Parent Folder (optional)</label>
+            <select id="parent_id" name="parent_id">
+                <option value="">None (Root Level)</option>
+                {% for folder in folders %}
+                    <option value="{{ folder.id }}">{{ folder.name }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        
+        <div style="display: flex; gap: 1rem;">
+            <button type="submit" class="btn btn-success">Create Folder</button>
+            <a href="{{ url_for('folders') }}" class="btn btn-primary">Cancel</a>
+        </div>
+    </form>
+</div>
+{% endblock %}
