@@ -59,7 +59,7 @@ A comprehensive project management application built with Flask that allows you 
 1. Clone the repository:
 
    ```bash
-   git clone https://github.com/your-username/project-management-system.git
+   git clone https://github.com/querubin123/Project-Management-System.git
    cd project-management-system
    ```
 
