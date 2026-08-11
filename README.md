@@ -263,7 +263,7 @@ flake8 app.py project_manager.py
 
 ## 📄 License
 
-This project is licensed under the MIT License - see the [LICENSE](https://license/) file for details.
+This project is licensed under the MIT License 
 
 ## 👨‍💻 Author
 
