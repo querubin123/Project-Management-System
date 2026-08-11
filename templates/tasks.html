@@ -4,11 +4,21 @@
 
 {% block content %}
 <div class="section-header">
-    <h1>📌 Tasks</h1>
+    <div>
+        <h1>📌 Tasks</h1>
+        <span class="subtitle">Manage and track your tasks</span>
+    </div>
     <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
-        <a href="{{ url_for('create_task') }}" class="btn btn-success">+ New Task</a>
+        <a href="{{ url_for('create_task') }}" class="btn btn-success">
+            <i class="fas fa-plus"></i> New Task
+        </a>
+        <a href="{{ url_for('active_timers_view') }}" class="btn btn-primary">
+            <i class="fas fa-clock"></i> Active Timers
+        </a>
         <form method="POST" action="{{ url_for('delete_completed_tasks') }}" style="display: inline;" onsubmit="return confirm('Delete all completed tasks? This action cannot be undone.')">
-            <button type="submit" class="btn btn-danger">🗑️ Clear Completed</button>
+            <button type="submit" class="btn btn-danger">
+                <i class="fas fa-trash"></i> Clear Completed
+            </button>
         </form>
     </div>
 </div>
@@ -17,7 +27,7 @@
 <div class="card">
     <form method="GET" style="display: flex; gap: 0.75rem; flex-wrap: wrap; align-items: end;">
         <div class="form-group" style="margin-bottom: 0; flex: 1; min-width: 120px;">
-            <label for="status">Status</label>
+            <label for="status"><i class="fas fa-tag"></i> Status</label>
             <select id="status" name="status">
                 <option value="">All</option>
                 <option value="pending" {% if current_status == 'pending' %}selected{% endif %}>Pending</option>
@@ -27,7 +37,7 @@
             </select>
         </div>
         <div class="form-group" style="margin-bottom: 0; flex: 1; min-width: 120px;">
-            <label for="priority">Priority</label>
+            <label for="priority"><i class="fas fa-flag"></i> Priority</label>
             <select id="priority" name="priority">
                 <option value="">All</option>
                 <option value="low" {% if current_priority == 'low' %}selected{% endif %}>Low</option>
@@ -36,7 +46,7 @@
             </select>
         </div>
         <div class="form-group" style="margin-bottom: 0; flex: 1; min-width: 120px;">
-            <label for="folder_id">Folder</label>
+            <label for="folder_id"><i class="fas fa-folder"></i> Folder</label>
             <select id="folder_id" name="folder_id">
                 <option value="">All</option>
                 {% for folder in folders %}
@@ -47,7 +57,7 @@
             </select>
         </div>
         <div class="form-group" style="margin-bottom: 0; flex: 1; min-width: 120px;">
-            <label for="tag">Tag</label>
+            <label for="tag"><i class="fas fa-tags"></i> Tag</label>
             <select id="tag" name="tag">
                 <option value="">All</option>
                 {% for tag in all_tags %}
@@ -55,46 +65,66 @@
                 {% endfor %}
             </select>
         </div>
-        <button type="submit" class="btn btn-primary" style="margin-bottom: 0;">Filter</button>
-        <a href="{{ url_for('tasks') }}" class="btn btn-outline" style="margin-bottom: 0;">Clear</a>
+        <button type="submit" class="btn btn-primary" style="margin-bottom: 0;">
+            <i class="fas fa-filter"></i> Filter
+        </button>
+        <a href="{{ url_for('tasks') }}" class="btn btn-outline" style="margin-bottom: 0;">
+            <i class="fas fa-times"></i> Clear
+        </a>
     </form>
 </div>
 
 <div class="card">
     {% if tasks %}
-        <p class="text-muted" style="margin-bottom: 1rem;">Showing {{ tasks|length }} task(s)</p>
+        <p class="text-muted" style="margin-bottom: 1rem;">
+            <i class="fas fa-list"></i> Showing {{ tasks|length }} task(s)
+        </p>
         {% for task in tasks %}
         <div class="task-item">
-            <div>
-                <a href="{{ url_for('view_task', task_id=task.id) }}" style="text-decoration: none; color: #0f172a; font-weight: 500;">
+            <div class="task-info">
+                <a href="{{ url_for('view_task', task_id=task.id) }}" class="task-title">
                     {{ task.title }}
                 </a>
+                {% if task.id in active_timers %}
+                    <span class="timer-running-badge">
+                        <span class="dot"></span> Running
+                    </span>
+                {% endif %}
                 <span class="task-status status-{{ task.status }}">{{ task.status.replace('_', ' ') }}</span>
                 <span class="priority-{{ task.priority }}">{{ task.priority }}</span>
                 {% for tag in task.tags[:3] %}
                     <span class="tag">{{ tag }}</span>
                 {% endfor %}
                 {% if task.due_date %}
-                    <span class="text-muted" style="font-size: 0.75rem;">📅 {{ task.due_date|ph_date }}</span>
+                    <span class="text-muted text-sm">
+                        <i class="far fa-calendar-alt"></i> {{ task.due_date|ph_date }}
+                    </span>
                 {% endif %}
             </div>
             <div>
                 <span class="text-muted" style="margin-right: 1rem; font-size: 0.85rem;">
-                    {{ task.get_total_time_hours() }}h
+                    <i class="fas fa-hourglass-half"></i> {{ task.get_total_time_hours() }}h
                 </span>
-                <a href="{{ url_for('view_task', task_id=task.id) }}" class="btn btn-primary btn-sm">View</a>
+                <a href="{{ url_for('view_task', task_id=task.id) }}" class="btn btn-primary btn-sm">
+                    <i class="fas fa-eye"></i> View
+                </a>
                 <a href="{{ url_for('delete_task', task_id=task.id) }}" 
                    class="btn btn-danger btn-sm"
                    onclick='return confirm("Delete task \"{{ task.title }}\"? This action cannot be undone.")'>
-                    Delete
+                    <i class="fas fa-trash"></i>
                 </a>
             </div>
         </div>
         {% endfor %}
     {% else %}
         <div class="empty-state">
+            <div class="empty-icon">📭</div>
             <p>No tasks found matching your filters.</p>
-            <p style="margin-top: 0.5rem;"><a href="{{ url_for('create_task') }}" style="color: #3b82f6; text-decoration: none; font-weight: 500;">Create a new task</a></p>
+            <div class="empty-action">
+                <a href="{{ url_for('create_task') }}" class="btn btn-success">
+                    <i class="fas fa-plus"></i> Create a new task
+                </a>
+            </div>
         </div>
     {% endif %}
 </div>

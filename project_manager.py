@@ -5,6 +5,7 @@ from datetime import datetime, timedelta
 from typing import Dict, List, Optional, Any
 from dataclasses import dataclass, asdict, field
 import hashlib
+import pytz
 
 
 @dataclass
@@ -15,7 +16,7 @@ class TimeEntry:
     end_time: str
     duration_minutes: float
     description: str = ""
-    created_at: str = field(default_factory=lambda: datetime.now().isoformat())
+    created_at: str = field(default_factory=lambda: datetime.now(pytz.UTC).isoformat())
 
     @classmethod
     def create(cls, start_time: datetime, end_time: datetime, description: str = "") -> 'TimeEntry':
@@ -42,14 +43,14 @@ class Task:
     id: str
     title: str
     description: str = ""
-    status: str = "pending"  # pending, in_progress, completed, archived
-    priority: str = "medium"  # low, medium, high
-    created_at: str = field(default_factory=lambda: datetime.now().isoformat())
-    updated_at: str = field(default_factory=lambda: datetime.now().isoformat())
+    status: str = "pending"
+    priority: str = "medium"
+    created_at: str = field(default_factory=lambda: datetime.now(pytz.UTC).isoformat())
+    updated_at: str = field(default_factory=lambda: datetime.now(pytz.UTC).isoformat())
     due_date: Optional[str] = None
     time_entries: List[TimeEntry] = field(default_factory=list)
     tags: List[str] = field(default_factory=list)
-    subtasks: List[str] = field(default_factory=list)  # List of task IDs
+    subtasks: List[str] = field(default_factory=list)
 
     @classmethod
     def create(cls, title: str, description: str = "", priority: str = "medium",
@@ -67,7 +68,7 @@ class Task:
                        description: str = "") -> TimeEntry:
         entry = TimeEntry.create(start_time, end_time, description)
         self.time_entries.append(entry)
-        self.updated_at = datetime.now().isoformat()
+        self.updated_at = datetime.now(pytz.UTC).isoformat()
         return entry
 
     def get_total_time(self) -> float:
@@ -98,7 +99,7 @@ class Folder:
     id: str
     name: str
     description: str = ""
-    created_at: str = field(default_factory=lambda: datetime.now().isoformat())
+    created_at: str = field(default_factory=lambda: datetime.now(pytz.UTC).isoformat())
     task_ids: List[str] = field(default_factory=list)
     parent_folder_id: Optional[str] = None
 
@@ -135,12 +136,10 @@ class ProjectManager:
                 with open(self.data_file, 'r') as f:
                     data = json.load(f)
                 
-                # Load tasks
                 self.tasks = {}
                 for task_id, task_data in data.get('tasks', {}).items():
                     self.tasks[task_id] = Task.from_dict(task_data)
                 
-                # Load folders
                 self.folders = {}
                 for folder_id, folder_data in data.get('folders', {}).items():
                     self.folders[folder_id] = Folder.from_dict(folder_data)
@@ -164,7 +163,6 @@ class ProjectManager:
     # ==================== Folder Operations ====================
 
     def create_folder(self, name: str, description: str = "", parent_folder_id: Optional[str] = None) -> Folder:
-        """Create a new folder."""
         if parent_folder_id and parent_folder_id not in self.folders:
             raise ValueError(f"Parent folder '{parent_folder_id}' not found")
         
@@ -175,50 +173,35 @@ class ProjectManager:
         return folder
 
     def get_folder(self, folder_id: str) -> Optional[Folder]:
-        """Get a folder by ID."""
         return self.folders.get(folder_id)
 
     def get_folder_by_name(self, name: str) -> Optional[Folder]:
-        """Get a folder by name."""
         for folder in self.folders.values():
             if folder.name.lower() == name.lower():
                 return folder
         return None
 
     def list_folders(self) -> List[Folder]:
-        """List all folders."""
         return list(self.folders.values())
 
     def delete_folder(self, folder_id: str, move_tasks: bool = True) -> None:
-        """Delete a folder and optionally move tasks to parent folder."""
         if folder_id not in self.folders:
             raise ValueError(f"Folder '{folder_id}' not found")
         
         folder = self.folders[folder_id]
-        
         if move_tasks and folder.parent_folder_id:
-            # Move tasks to parent folder
             parent = self.folders.get(folder.parent_folder_id)
             if parent:
                 parent.task_ids.extend(folder.task_ids)
-                for task_id in folder.task_ids:
-                    if task_id in self.tasks:
-                        # Update task's folder reference if needed
-                        pass
-        elif move_tasks:
-            # No parent folder, tasks become orphaned
-            print(f"⚠️ No parent folder for '{folder.name}', tasks will remain in system")
         
         del self.folders[folder_id]
         self.save_data()
-        print(f"🗑️ Deleted folder: {folder.name}")
 
     # ==================== Task Operations ====================
 
     def create_task(self, title: str, description: str = "", priority: str = "medium",
                     due_date: Optional[datetime] = None, folder_id: Optional[str] = None,
                     tags: List[str] = None) -> Task:
-        """Create a new task."""
         if folder_id and folder_id not in self.folders:
             raise ValueError(f"Folder '{folder_id}' not found")
         
@@ -233,11 +216,9 @@ class ProjectManager:
         return task
 
     def get_task(self, task_id: str) -> Optional[Task]:
-        """Get a task by ID."""
         return self.tasks.get(task_id)
 
     def get_task_by_title(self, title: str) -> Optional[Task]:
-        """Get a task by title (exact match)."""
         for task in self.tasks.values():
             if task.title.lower() == title.lower():
                 return task
@@ -245,7 +226,6 @@ class ProjectManager:
 
     def list_tasks(self, folder_id: Optional[str] = None, status: Optional[str] = None,
                    priority: Optional[str] = None, tag: Optional[str] = None) -> List[Task]:
-        """List tasks with optional filters."""
         tasks = list(self.tasks.values())
         
         if folder_id:
@@ -257,10 +237,8 @@ class ProjectManager:
         
         if status:
             tasks = [t for t in tasks if t.status == status]
-        
         if priority:
             tasks = [t for t in tasks if t.priority == priority]
-        
         if tag:
             tasks = [t for t in tasks if tag in t.tags]
         
@@ -270,12 +248,10 @@ class ProjectManager:
                     description: Optional[str] = None, status: Optional[str] = None,
                     priority: Optional[str] = None, due_date: Optional[datetime] = None,
                     tags: Optional[List[str]] = None) -> Task:
-        """Update a task's properties."""
         if task_id not in self.tasks:
             raise ValueError(f"Task '{task_id}' not found")
         
         task = self.tasks[task_id]
-        
         if title is not None:
             task.title = title
         if description is not None:
@@ -289,105 +265,232 @@ class ProjectManager:
         if tags is not None:
             task.tags = tags
         
-        task.updated_at = datetime.now().isoformat()
+        task.updated_at = datetime.now(pytz.UTC).isoformat()
         self.save_data()
-        print(f"🔄 Updated task: {task.title}")
         return task
 
     def delete_task(self, task_id: str) -> None:
-        """Delete a task."""
         if task_id not in self.tasks:
             raise ValueError(f"Task '{task_id}' not found")
         
         task = self.tasks[task_id]
-        
-        # Remove task from all folders
         for folder in self.folders.values():
             if task_id in folder.task_ids:
                 folder.task_ids.remove(task_id)
         
         del self.tasks[task_id]
         self.save_data()
-        print(f"🗑️ Deleted task: {task.title}")
 
     def move_task_to_folder(self, task_id: str, folder_id: str) -> None:
-        """Move a task to a different folder."""
         if task_id not in self.tasks:
             raise ValueError(f"Task '{task_id}' not found")
         if folder_id not in self.folders:
             raise ValueError(f"Folder '{folder_id}' not found")
         
-        # Remove from current folder
         for folder in self.folders.values():
             if task_id in folder.task_ids:
                 folder.task_ids.remove(task_id)
         
-        # Add to new folder
         self.folders[folder_id].task_ids.append(task_id)
         self.save_data()
-        print(f"📦 Moved task '{self.tasks[task_id].title}' to folder '{self.folders[folder_id].name}'")
 
     # ==================== Time Entry Operations ====================
 
     def add_time_entry(self, task_id: str, start_time: datetime, end_time: datetime,
                        description: str = "") -> TimeEntry:
-        """Add a time entry to a task."""
         if task_id not in self.tasks:
             raise ValueError(f"Task '{task_id}' not found")
-        
         if start_time >= end_time:
             raise ValueError("Start time must be before end time")
         
         task = self.tasks[task_id]
         entry = task.add_time_entry(start_time, end_time, description)
-        
-        # Auto-update status if time is being tracked
         if task.status == "pending":
             task.status = "in_progress"
-        
         self.save_data()
-        print(f"⏱️ Added time entry to '{task.title}': {entry.duration_minutes:.2f} minutes")
         return entry
 
     def add_time_entry_now(self, task_id: str, duration_minutes: float,
                            description: str = "") -> TimeEntry:
-        """Add a time entry for the current time with specified duration."""
-        end_time = datetime.now()
+        end_time = datetime.now(pytz.UTC)
         start_time = end_time - timedelta(minutes=duration_minutes)
         return self.add_time_entry(task_id, start_time, end_time, description)
 
     def get_task_time_entries(self, task_id: str) -> List[TimeEntry]:
-        """Get all time entries for a task."""
         if task_id not in self.tasks:
             raise ValueError(f"Task '{task_id}' not found")
         return self.tasks[task_id].time_entries
 
     def get_total_time(self, task_id: str) -> float:
-        """Get total time spent on a task in minutes."""
         if task_id not in self.tasks:
             raise ValueError(f"Task '{task_id}' not found")
         return self.tasks[task_id].get_total_time()
+
+    # ==================== Completed Tasks Report ====================
+
+    def generate_completed_tasks_report(self) -> dict:
+        """Generate a detailed report of all completed tasks."""
+        completed_tasks = self.list_tasks(status='completed')
+        
+        if not completed_tasks:
+            return {
+                'total_completed': 0,
+                'total_hours': 0,
+                'average_hours': 0,
+                'tasks': [],
+                'by_folder': {},
+                'by_priority': {'high': 0, 'medium': 0, 'low': 0},
+                'by_priority_hours': {'high': 0, 'medium': 0, 'low': 0},
+                'generated_at': datetime.now(pytz.UTC).isoformat()
+            }
+        
+        tasks_data = []
+        total_hours = 0
+        folder_stats = {}
+        priority_stats = {'high': 0, 'medium': 0, 'low': 0}
+        priority_hours = {'high': 0, 'medium': 0, 'low': 0}
+        
+        for task in completed_tasks:
+            task_hours = task.get_total_time_hours()
+            total_hours += task_hours
+            
+            task_info = {
+                'id': task.id,
+                'title': task.title,
+                'description': task.description,
+                'priority': task.priority,
+                'status': task.status,
+                'due_date': task.due_date,
+                'created_at': task.created_at,
+                'updated_at': task.updated_at,
+                'total_hours': task_hours,
+                'time_entries_count': len(task.time_entries),
+                'tags': task.tags
+            }
+            tasks_data.append(task_info)
+            
+            folder_name = "Uncategorized"
+            for folder in self.folders.values():
+                if task.id in folder.task_ids:
+                    folder_name = folder.name
+                    break
+            
+            if folder_name not in folder_stats:
+                folder_stats[folder_name] = {'count': 0, 'hours': 0}
+            folder_stats[folder_name]['count'] += 1
+            folder_stats[folder_name]['hours'] += task_hours
+            
+            if task.priority in priority_stats:
+                priority_stats[task.priority] += 1
+                priority_hours[task.priority] += task_hours
+        
+        tasks_data.sort(key=lambda x: x['total_hours'], reverse=True)
+        
+        return {
+            'total_completed': len(completed_tasks),
+            'total_hours': round(total_hours, 2),
+            'average_hours': round(total_hours / len(completed_tasks), 2) if completed_tasks else 0,
+            'tasks': tasks_data,
+            'by_folder': folder_stats,
+            'by_priority': priority_stats,
+            'by_priority_hours': {k: round(v, 2) for k, v in priority_hours.items()},
+            'generated_at': datetime.now(pytz.UTC).isoformat()
+        }
+
+    def generate_completed_tasks_report_text(self) -> str:
+        """Generate a text report of completed tasks in bullet format."""
+        report = self.generate_completed_tasks_report()
+        
+        if report['total_completed'] == 0:
+            return "📊 No completed tasks found."
+        
+        lines = []
+        lines.append("=" * 60)
+        lines.append("📊 COMPLETED TASKS REPORT")
+        lines.append("=" * 60)
+        now_ph = datetime.now(pytz.timezone('Asia/Manila'))
+        lines.append(f"Generated: {now_ph.strftime('%B %d, %Y at %I:%M %p')} (PHT)")
+        lines.append("")
+        
+        # Summary
+        lines.append("📈 SUMMARY")
+        lines.append("-" * 40)
+        lines.append(f"• Total Completed Tasks: {report['total_completed']}")
+        lines.append(f"• Total Time Logged: {report['total_hours']:.2f} hours")
+        lines.append(f"• Average Time per Task: {report['average_hours']:.2f} hours")
+        lines.append("")
+        
+        # By Priority
+        lines.append("🎯 BY PRIORITY")
+        lines.append("-" * 40)
+        for priority in ['high', 'medium', 'low']:
+            count = report['by_priority'].get(priority, 0)
+            hours = report['by_priority_hours'].get(priority, 0)
+            emoji = "🔴" if priority == 'high' else "🟡" if priority == 'medium' else "🟢"
+            lines.append(f"  {emoji} {priority.upper()}: {count} tasks ({hours:.2f} hours)")
+        lines.append("")
+        
+        # By Folder
+        if report['by_folder']:
+            lines.append("📁 BY FOLDER")
+            lines.append("-" * 40)
+            for folder, stats in sorted(report['by_folder'].items(), key=lambda x: x[1]['hours'], reverse=True):
+                lines.append(f"  📂 {folder}: {stats['count']} tasks ({stats['hours']:.2f} hours)")
+            lines.append("")
+        
+        # Task List
+        lines.append("✅ COMPLETED TASKS")
+        lines.append("-" * 40)
+        for i, task in enumerate(report['tasks'], 1):
+            lines.append(f"\n  {i}. {task['title']}")
+            lines.append(f"     • Priority: {task['priority']}")
+            lines.append(f"     • Time Spent: {task['total_hours']:.2f} hours")
+            lines.append(f"     • Time Entries: {task['time_entries_count']}")
+            if task['tags']:
+                lines.append(f"     • Tags: {', '.join(task['tags'])}")
+            if task['description']:
+                desc = task['description'][:100]
+                lines.append(f"     • Description: {desc}{'...' if len(task['description']) > 100 else ''}")
+        lines.append("")
+        
+        return "\n".join(lines)
 
     # ==================== Date Range Reports ====================
 
     def get_tasks_by_date_range(self, start_date: datetime, end_date: datetime) -> List[Task]:
         """Get tasks created or updated within a date range."""
+        if start_date.tzinfo is None:
+            start_date = pytz.UTC.localize(start_date)
+        if end_date.tzinfo is None:
+            end_date = pytz.UTC.localize(end_date)
+        
         results = []
         for task in self.tasks.values():
             task_created = datetime.fromisoformat(task.created_at)
             task_updated = datetime.fromisoformat(task.updated_at)
             
-            # Check if task was created or updated within the range
+            if task_created.tzinfo is None:
+                task_created = pytz.UTC.localize(task_created)
+            if task_updated.tzinfo is None:
+                task_updated = pytz.UTC.localize(task_updated)
+            
             if (start_date <= task_created <= end_date) or (start_date <= task_updated <= end_date):
                 results.append(task)
         return results
 
     def get_time_entries_by_date_range(self, start_date: datetime, end_date: datetime) -> List[Dict]:
         """Get all time entries within a date range."""
+        if start_date.tzinfo is None:
+            start_date = pytz.UTC.localize(start_date)
+        if end_date.tzinfo is None:
+            end_date = pytz.UTC.localize(end_date)
+        
         results = []
         for task in self.tasks.values():
             for entry in task.time_entries:
                 entry_date = datetime.fromisoformat(entry.created_at)
+                if entry_date.tzinfo is None:
+                    entry_date = pytz.UTC.localize(entry_date)
                 if start_date <= entry_date <= end_date:
                     results.append({
                         'task_id': task.id,
@@ -402,13 +505,20 @@ class ProjectManager:
         if task_id not in self.tasks:
             raise ValueError(f"Task '{task_id}' not found")
         
+        if start_date.tzinfo is None:
+            start_date = pytz.UTC.localize(start_date)
+        if end_date.tzinfo is None:
+            end_date = pytz.UTC.localize(end_date)
+        
         task = self.tasks[task_id]
         total_minutes = 0
         for entry in task.time_entries:
             entry_date = datetime.fromisoformat(entry.created_at)
+            if entry_date.tzinfo is None:
+                entry_date = pytz.UTC.localize(entry_date)
             if start_date <= entry_date <= end_date:
                 total_minutes += entry.duration_minutes
-        return round(total_minutes / 60, 2)  # Return in hours
+        return round(total_minutes / 60, 2)
 
     def get_folder_time_by_date_range(self, folder_id: str, start_date: datetime, end_date: datetime) -> float:
         """Get total time for all tasks in a folder within a date range."""
@@ -426,7 +536,6 @@ class ProjectManager:
         """Get a summary of activity within a date range."""
         time_entries = self.get_time_entries_by_date_range(start_date, end_date)
         
-        # Group by task
         task_summary = {}
         for item in time_entries:
             task_id = item['task_id']
@@ -446,7 +555,6 @@ class ProjectManager:
                 'description': item['entry'].description
             })
         
-        # Convert to hours and sort
         for task_id in task_summary:
             task_summary[task_id]['total_hours'] = round(task_summary[task_id]['total_minutes'] / 60, 2)
         
@@ -461,7 +569,6 @@ class ProjectManager:
     # ==================== Reporting ====================
 
     def get_folder_statistics(self, folder_id: str) -> dict:
-        """Get statistics for a folder."""
         if folder_id not in self.folders:
             raise ValueError(f"Folder '{folder_id}' not found")
         
@@ -481,7 +588,6 @@ class ProjectManager:
         }
 
     def search_tasks(self, query: str) -> List[Task]:
-        """Search tasks by title, description, or tags."""
         query = query.lower()
         results = []
         for task in self.tasks.values():
@@ -493,11 +599,13 @@ class ProjectManager:
 
     def get_overdue_tasks(self) -> List[Task]:
         """Get all overdue tasks."""
-        now = datetime.now()
+        now = datetime.now(pytz.UTC)
         overdue = []
         for task in self.tasks.values():
             if task.due_date and task.status != "completed":
                 due = datetime.fromisoformat(task.due_date)
+                if due.tzinfo is None:
+                    due = pytz.UTC.localize(due)
                 if due < now:
                     overdue.append(task)
         return overdue
@@ -544,49 +652,41 @@ def main():
     print("🚀 PROJECT MANAGEMENT SYSTEM")
     print("=" * 60)
     
-    # Initialize the system
     pm = ProjectManager("project_data.json")
     
-    # ========== CREATE FOLDERS ==========
     print("\n📁 Creating folders...")
     dev_folder = pm.create_folder("Development", "Software development projects")
     design_folder = pm.create_folder("Design", "Design and UX projects")
     research_folder = pm.create_folder("Research", "Research and learning tasks", dev_folder.id)
     
-    # ========== CREATE TASKS ==========
     print("\n📌 Creating tasks...")
-    
-    # Task 1: Development task with time entries
     task1 = pm.create_task(
         title="Implement Authentication",
         description="Add JWT authentication to the API",
         priority="high",
-        due_date=datetime.now() + timedelta(days=3),
+        due_date=datetime.now(pytz.UTC) + timedelta(days=3),
         folder_id=dev_folder.id,
         tags=["backend", "security"]
     )
     
-    # Task 2: Design task
     task2 = pm.create_task(
         title="Create Wireframes",
         description="Design wireframes for the new dashboard",
         priority="medium",
-        due_date=datetime.now() + timedelta(days=5),
+        due_date=datetime.now(pytz.UTC) + timedelta(days=5),
         folder_id=design_folder.id,
         tags=["ux", "design"]
     )
     
-    # Task 3: Research task (subfolder)
     task3 = pm.create_task(
         title="Research ML Libraries",
         description="Evaluate TensorFlow vs PyTorch for the project",
         priority="low",
-        due_date=datetime.now() + timedelta(days=7),
+        due_date=datetime.now(pytz.UTC) + timedelta(days=7),
         folder_id=research_folder.id,
         tags=["ml", "research"]
     )
     
-    # Task 4: Another development task
     task4 = pm.create_task(
         title="Write Documentation",
         description="Document the API endpoints",
@@ -595,42 +695,30 @@ def main():
         tags=["documentation"]
     )
     
-    # ========== ADD TIME ENTRIES ==========
     print("\n⏱️ Adding time entries...")
-    
-    # Add time to task1 (Authentication)
-    now = datetime.now()
+    now = datetime.now(pytz.UTC)
     pm.add_time_entry(task1.id, now - timedelta(hours=2), now - timedelta(hours=1), "Initial setup")
     pm.add_time_entry(task1.id, now - timedelta(minutes=90), now - timedelta(minutes=30), "JWT implementation")
     pm.add_time_entry_now(task1.id, 45, "Testing authentication")
-    
-    # Add time to task2 (Wireframes)
     pm.add_time_entry(task2.id, now - timedelta(hours=1), now, "Low-fidelity wireframes")
     pm.add_time_entry_now(task2.id, 30, "Feedback review")
-    
-    # Add time to task3 (Research)
     pm.add_time_entry(task3.id, now - timedelta(hours=3), now - timedelta(hours=1), "TensorFlow research")
     pm.add_time_entry_now(task3.id, 60, "PyTorch comparison")
     
-    # ========== UPDATE TASK STATUS ==========
     print("\n🔄 Updating tasks...")
     pm.update_task(task1.id, status="in_progress")
     pm.update_task(task2.id, status="completed")
     pm.update_task(task3.id, status="in_progress", priority="medium")
     
-    # ========== DISPLAY INFORMATION ==========
     print("\n" + "=" * 60)
     print("📊 PROJECT OVERVIEW")
     print("=" * 60)
     
-    # Display all folders
     print("\n📁 All Folders:")
     for folder in pm.list_folders():
         print_folder(folder, pm, show_tasks=True)
     
-    # Display tasks by folder
     print("\n📌 All Tasks by Folder:")
-    
     print(f"\n  📁 {dev_folder.name}:")
     for task in pm.list_tasks(folder_id=dev_folder.id):
         print(f"    {task.title} [{task.status}] - {task.get_total_time_hours():.2f}h")
@@ -643,7 +731,6 @@ def main():
     for task in pm.list_tasks(folder_id=research_folder.id):
         print(f"    {task.title} [{task.status}] - {task.get_total_time_hours():.2f}h")
     
-    # ========== STATISTICS ==========
     print("\n📊 Folder Statistics:")
     for folder in pm.list_folders():
         stats = pm.get_folder_statistics(folder.id)
@@ -652,28 +739,24 @@ def main():
         print(f"    Completion Rate: {stats['completion_rate']}%")
         print(f"    Total Time: {stats['total_time_hours']:.2f} hours")
     
-    # ========== SEARCH ==========
     print("\n🔍 Searching for 'authentication':")
     results = pm.search_tasks("authentication")
     for task in results:
         print(f"  - {task.title} ({task.status})")
     
-    # ========== TIME ENTRIES DETAIL ==========
     print("\n⏱️ Detailed Time Entries for Authentication Task:")
     task = pm.get_task(task1.id)
     print_task(task, show_time=True)
     
-    # ========== DEMO COMPLETE ==========
+    # ============ COMPLETED TASKS REPORT ============
+    print("\n" + "=" * 60)
+    print("📊 COMPLETED TASKS REPORT")
+    print("=" * 60)
+    print(pm.generate_completed_tasks_report_text())
+    
     print("\n" + "=" * 60)
     print("✅ Demo Complete! Data saved to project_data.json")
     print("=" * 60)
-    
-    print("\n💡 Try these commands in the Python shell:")
-    print("  from project_manager import ProjectManager")
-    print("  pm = ProjectManager()")
-    print("  pm.create_task('New Task', 'Description')")
-    print("  pm.list_tasks()")
-    print("  pm.add_time_entry_now(task_id, 30, 'Worked on task')")
 
 
 if __name__ == "__main__":

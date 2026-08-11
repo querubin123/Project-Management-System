@@ -1,0 +1,150 @@
+{% extends "base.html" %}
+
+{% block title %}Active Timers - Project Management System{% endblock %}
+
+{% block content %}
+<div class="section-header">
+    <div>
+        <h1><i class="fas fa-clock" style="color: #22C55E;"></i> Active Timers</h1>
+        <span class="subtitle">Manage all your running timers</span>
+    </div>
+    <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
+        <a href="{{ url_for('tasks') }}" class="btn btn-primary">
+            <i class="fas fa-tasks"></i> All Tasks
+        </a>
+        <button onclick="location.reload()" class="btn btn-outline">
+            <i class="fas fa-sync"></i> Refresh
+        </button>
+    </div>
+</div>
+
+{% if timers %}
+    <div class="card">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem; flex-wrap: wrap; gap: 0.5rem;">
+            <div>
+                <span style="color: #22C55E; font-weight: 600;">🟢</span>
+                <span style="font-weight: 600;">{{ timers|length }} timer(s) currently running</span>
+            </div>
+            <div>
+                <span class="text-muted">Total Running Time:</span>
+                {% set total_seconds = 0 %}
+                {% for timer in timers %}
+                    {% set total_seconds = total_seconds + timer.elapsed_seconds %}
+                {% endfor %}
+                {% set hours = total_seconds // 3600 %}
+                {% set minutes = (total_seconds % 3600) // 60 %}
+                {% set seconds = total_seconds % 60 %}
+                <span style="font-family: 'JetBrains Mono', monospace; font-weight: 700; font-size: 1.1rem; color: var(--primary);">
+                    {{ "%02d:%02d:%02d"|format(hours, minutes, seconds) }}
+                </span>
+            </div>
+        </div>
+        
+        {% for timer in timers %}
+        <div class="timer-item">
+            <div style="flex: 1;">
+                <a href="{{ url_for('view_task', task_id=timer.task_id) }}" style="text-decoration: none; color: var(--gray-900); font-weight: 600; font-size: 1.05rem;">
+                    {{ timer.task_title }}
+                </a>
+                <div style="margin-top: 0.25rem;">
+                    <span class="text-muted" style="font-size: 0.85rem;">
+                        <i class="far fa-clock"></i> Started: {{ timer.start_time }}
+                    </span>
+                    <span style="color: #22C55E; font-weight: 600; font-size: 0.85rem; margin-left: 1rem;">
+                        ● Running
+                    </span>
+                </div>
+            </div>
+            <div style="display: flex; align-items: center; gap: 1rem;">
+                <div>
+                    <div class="timer-elapsed">⏱️ {{ timer.elapsed }}</div>
+                    <div class="text-muted" style="font-size: 0.7rem; text-align: center;">
+                        {{ timer.elapsed_formatted }}
+                    </div>
+                </div>
+                <div style="display: flex; gap: 0.5rem; flex-direction: column;">
+                    <a href="{{ url_for('view_task', task_id=timer.task_id) }}" class="btn btn-primary btn-sm">
+                        <i class="fas fa-eye"></i> View
+                    </a>
+                    <button onclick="stopTimer('{{ timer.task_id }}', '{{ timer.task_title }}')" class="btn btn-danger btn-sm">
+                        <i class="fas fa-stop"></i> Stop
+                    </button>
+                </div>
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+    
+    <div class="card">
+        <h3 class="card-title"><i class="fas fa-lightbulb"></i> Tips</h3>
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 0.75rem;">
+            <div style="padding: 0.5rem; background: var(--gray-50); border-radius: var(--radius-sm);">
+                <div style="font-weight: 600; color: var(--gray-700);">Multiple Timers</div>
+                <div style="font-size: 0.85rem; color: var(--gray-500);">Run timers on multiple tasks simultaneously</div>
+            </div>
+            <div style="padding: 0.5rem; background: var(--gray-50); border-radius: var(--radius-sm);">
+                <div style="font-weight: 600; color: var(--gray-700);">Independent Tracking</div>
+                <div style="font-size: 0.85rem; color: var(--gray-500);">Each timer tracks its own time independently</div>
+            </div>
+            <div style="padding: 0.5rem; background: var(--gray-50); border-radius: var(--radius-sm);">
+                <div style="font-weight: 600; color: var(--gray-700);">Persistent</div>
+                <div style="font-size: 0.85rem; color: var(--gray-500);">Timers continue even if you close the browser</div>
+            </div>
+            <div style="padding: 0.5rem; background: var(--gray-50); border-radius: var(--radius-sm);">
+                <div style="font-weight: 600; color: var(--gray-700);">Auto-Refresh</div>
+                <div style="font-size: 0.85rem; color: var(--gray-500);">This page updates every 5 seconds</div>
+            </div>
+        </div>
+    </div>
+    
+    <script>
+        // Auto-refresh every 5 seconds to update timers
+        setTimeout(function() {
+            location.reload();
+        }, 5000);
+        
+        function stopTimer(taskId, taskTitle) {
+            const description = prompt('Enter a description for this time entry:', `Worked on ${taskTitle}`);
+            if (description === null) {
+                return;
+            }
+            
+            const formData = new FormData();
+            formData.append('description', description);
+            
+            fetch(`/task/${taskId}/timer/stop`, {
+                method: 'POST',
+                body: formData
+            })
+            .then(response => response.json())
+            .then(data => {
+                if (data.success) {
+                    alert(`✅ Timer stopped! ${data.duration_minutes} minutes logged.`);
+                    location.reload();
+                } else {
+                    alert(`❌ Error: ${data.error}`);
+                }
+            })
+            .catch(error => {
+                console.error('Error:', error);
+                alert('Error stopping timer');
+            });
+        }
+    </script>
+{% else %}
+    <div class="card">
+        <div class="empty-state">
+            <div class="empty-icon">⏹️</div>
+            <p style="font-size: 1.2rem; font-weight: 500;">No active timers</p>
+            <p style="margin-top: 0.5rem;">
+                <a href="{{ url_for('tasks') }}" style="color: var(--primary); text-decoration: none; font-weight: 500;">
+                    <i class="fas fa-arrow-right"></i> Go to Tasks to start a timer
+                </a>
+            </p>
+            <p class="text-muted" style="margin-top: 0.5rem;">
+                You can run multiple timers simultaneously on different tasks
+            </p>
+        </div>
+    </div>
+{% endif %}
+{% endblock %}

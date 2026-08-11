@@ -1,50 +1,67 @@
-# Add this to the top of app.py
-import os
-import json
-
-# Use a persistent storage path
-DATA_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'project_data.json')
-
-# Update your ProjectManager initialization
-pm = ProjectManager(DATA_FILE)
-from flask import Flask, render_template, request, redirect, url_for, flash, jsonify
+from flask import Flask, render_template, request, redirect, url_for, flash, jsonify, Response
 from datetime import datetime, timedelta
 import json
 import os
+import pytz
 from project_manager import ProjectManager, Task, Folder, TimeEntry, print_task
 
 app = Flask(__name__)
 app.secret_key = 'your-secret-key-here-change-in-production'
 
-# Initialize the project manager
-pm = ProjectManager("project_data.json")
+# Define Philippine Timezone (UTC+8)
+PH_TIMEZONE = pytz.timezone('Asia/Manila')
 
-# Store active timers in memory
+# Use a persistent storage path
+DATA_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'project_data.json')
+
+# Initialize the project manager with the data file
+pm = ProjectManager(DATA_FILE)
+
+# Store active timers in memory (supports multiple simultaneous timers)
 active_timers = {}
+
+
+# ============ TIMEZONE HELPERS ============
+
+def get_ph_time():
+    """Get current time in Philippine Timezone (PHT/UTC+8)."""
+    return datetime.now(PH_TIMEZONE)
+
+def get_ph_time_str():
+    """Get current time in Philippine Timezone as string."""
+    return get_ph_time().isoformat()
+
+def convert_to_ph_time(dt):
+    """Convert any datetime to Philippine Timezone."""
+    if dt.tzinfo is None:
+        dt = pytz.UTC.localize(dt)
+    return dt.astimezone(PH_TIMEZONE)
 
 
 # ============ CUSTOM FILTERS ============
 
 @app.template_filter('ph_time')
 def philippine_time(timestamp_str):
-    """Convert UTC timestamp to Philippine Time (UTC+8) - Simple version."""
+    """Convert UTC timestamp to Philippine Time (UTC+8) - Time only."""
     if not timestamp_str:
         return "N/A"
     
     try:
         if 'T' in timestamp_str:
-            # Remove microseconds and timezone info
             if '.' in timestamp_str:
                 timestamp_str = timestamp_str.split('.')[0]
             if '+' in timestamp_str:
                 timestamp_str = timestamp_str.split('+')[0]
             
             dt = datetime.fromisoformat(timestamp_str)
-            # Add 8 hours for Philippine Time
-            ph_time = dt + timedelta(hours=8)
-            return ph_time.strftime('%Y-%m-%d %I:%M %p')
+            
+            if dt.tzinfo is None:
+                dt = pytz.UTC.localize(dt)
+            
+            ph_time = dt.astimezone(PH_TIMEZONE)
+            return ph_time.strftime('%I:%M %p')
         return timestamp_str
-    except:
+    except Exception as e:
         return timestamp_str
 
 
@@ -59,7 +76,11 @@ def philippine_date(timestamp_str):
             if '.' in timestamp_str:
                 timestamp_str = timestamp_str.split('.')[0]
             dt = datetime.fromisoformat(timestamp_str)
-            ph_time = dt + timedelta(hours=8)
+            
+            if dt.tzinfo is None:
+                dt = pytz.UTC.localize(dt)
+            
+            ph_time = dt.astimezone(PH_TIMEZONE)
             return ph_time.strftime('%B %d, %Y')
         return timestamp_str
     except:
@@ -76,12 +97,33 @@ def philippine_datetime(timestamp_str):
         if 'T' in timestamp_str:
             if '.' in timestamp_str:
                 timestamp_str = timestamp_str.split('.')[0]
+            if '+' in timestamp_str:
+                timestamp_str = timestamp_str.split('+')[0]
+            
             dt = datetime.fromisoformat(timestamp_str)
-            ph_time = dt + timedelta(hours=8)
+            
+            if dt.tzinfo is None:
+                dt = pytz.UTC.localize(dt)
+            
+            ph_time = dt.astimezone(PH_TIMEZONE)
             return ph_time.strftime('%B %d, %Y at %I:%M %p')
         return timestamp_str
-    except:
+    except Exception as e:
         return timestamp_str
+
+
+def format_elapsed_time(seconds):
+    """Format elapsed time in a human-readable format."""
+    hours = int(seconds // 3600)
+    minutes = int((seconds % 3600) // 60)
+    secs = int(seconds % 60)
+    
+    if hours > 0:
+        return f"{hours}h {minutes}m {secs}s"
+    elif minutes > 0:
+        return f"{minutes}m {secs}s"
+    else:
+        return f"{secs}s"
 
 
 # ============ TIMER ROUTES ============
@@ -93,13 +135,13 @@ def start_timer(task_id):
     if not task:
         return jsonify({'error': 'Task not found'}), 404
     
-    # Check if timer already running for this task
     if task_id in active_timers:
         return jsonify({'error': 'Timer already running for this task'}), 400
     
-    # Start the timer
+    now = get_ph_time()
+    
     active_timers[task_id] = {
-        'start_time': datetime.now().isoformat(),
+        'start_time': now.isoformat(),
         'task_id': task_id,
         'task_title': task.title
     }
@@ -118,27 +160,28 @@ def stop_timer(task_id):
     if not task:
         return jsonify({'error': 'Task not found'}), 404
     
-    # Check if timer is running
     if task_id not in active_timers:
         return jsonify({'error': 'No active timer for this task'}), 400
     
-    # Get timer data
     timer_data = active_timers[task_id]
     start_time = datetime.fromisoformat(timer_data['start_time'])
-    end_time = datetime.now()
     
-    # Calculate duration in minutes
+    if start_time.tzinfo is None:
+        start_time = pytz.UTC.localize(start_time)
+    
+    end_time = get_ph_time()
+    
     duration = (end_time - start_time).total_seconds() / 60
     
-    # Get description from request
     description = request.form.get('description', '').strip()
     if not description:
         description = f"Worked on {task.title}"
     
-    # Create time entry
     try:
-        entry = pm.add_time_entry(task_id, start_time, end_time, description)
-        # Remove from active timers
+        start_utc = start_time.astimezone(pytz.UTC)
+        end_utc = end_time.astimezone(pytz.UTC)
+        
+        entry = pm.add_time_entry(task_id, start_utc, end_utc, description)
         del active_timers[task_id]
         
         return jsonify({
@@ -167,7 +210,11 @@ def timer_status(task_id):
     
     if is_running:
         start_time = datetime.fromisoformat(active_timers[task_id]['start_time'])
-        elapsed = (datetime.now() - start_time).total_seconds()
+        if start_time.tzinfo is None:
+            start_time = pytz.UTC.localize(start_time)
+        
+        now = get_ph_time()
+        elapsed = (now - start_time).total_seconds()
         response['start_time'] = active_timers[task_id]['start_time']
         response['elapsed_seconds'] = round(elapsed)
         response['elapsed_formatted'] = format_elapsed_time(elapsed)
@@ -184,21 +231,65 @@ def cancel_timer(task_id):
     return jsonify({'error': 'No active timer found'}), 400
 
 
-def format_elapsed_time(seconds):
-    """Format elapsed time in a human-readable format."""
-    hours = int(seconds // 3600)
-    minutes = int((seconds % 3600) // 60)
-    secs = int(seconds % 60)
+@app.route('/timers/active')
+def active_timers_view():
+    """View all currently running timers."""
+    if not active_timers:
+        return render_template('active_timers.html', timers=[])
     
-    if hours > 0:
-        return f"{hours}h {minutes}m {secs}s"
-    elif minutes > 0:
-        return f"{minutes}m {secs}s"
-    else:
-        return f"{secs}s"
+    timer_data = []
+    now = get_ph_time()
+    
+    for task_id, timer in active_timers.items():
+        task = pm.get_task(task_id)
+        if task:
+            start_time = datetime.fromisoformat(timer['start_time'])
+            if start_time.tzinfo is None:
+                start_time = pytz.UTC.localize(start_time)
+            
+            elapsed = (now - start_time).total_seconds()
+            hours = int(elapsed // 3600)
+            minutes = int((elapsed % 3600) // 60)
+            seconds = int(elapsed % 60)
+            
+            timer_data.append({
+                'task_id': task_id,
+                'task_title': task.title,
+                'start_time': start_time.astimezone(PH_TIMEZONE).strftime('%I:%M %p'),
+                'elapsed': f"{hours:02d}:{minutes:02d}:{seconds:02d}",
+                'elapsed_seconds': elapsed,
+                'elapsed_formatted': format_elapsed_time(elapsed)
+            })
+    
+    return render_template('active_timers.html', timers=timer_data)
 
 
-# ============ ROUTES ============
+@app.route('/api/timers/active')
+def api_active_timers():
+    """API endpoint for all active timers."""
+    timer_data = []
+    now = get_ph_time()
+    
+    for task_id, timer in active_timers.items():
+        task = pm.get_task(task_id)
+        if task:
+            start_time = datetime.fromisoformat(timer['start_time'])
+            if start_time.tzinfo is None:
+                start_time = pytz.UTC.localize(start_time)
+            
+            elapsed = (now - start_time).total_seconds()
+            
+            timer_data.append({
+                'task_id': task_id,
+                'task_title': task.title,
+                'start_time': timer['start_time'],
+                'elapsed_seconds': round(elapsed)
+            })
+    
+    return jsonify(timer_data)
+
+
+# ============ MAIN ROUTES ============
 
 @app.route('/')
 def index():
@@ -206,17 +297,14 @@ def index():
     folders = pm.list_folders()
     all_tasks = pm.list_tasks()
     
-    # Statistics
     total_tasks = len(all_tasks)
     completed_tasks = len([t for t in all_tasks if t.status == 'completed'])
     in_progress_tasks = len([t for t in all_tasks if t.status == 'in_progress'])
     pending_tasks = len([t for t in all_tasks if t.status == 'pending'])
     overdue_tasks = len(pm.get_overdue_tasks())
+    active_timer_count = len(active_timers)
     
-    # Recent tasks (last 5 updated)
     recent_tasks = sorted(all_tasks, key=lambda t: t.updated_at, reverse=True)[:5]
-    
-    # Total time across all tasks
     total_time_hours = sum(t.get_total_time_hours() for t in all_tasks)
     
     return render_template('index.html',
@@ -226,6 +314,7 @@ def index():
                          in_progress_tasks=in_progress_tasks,
                          pending_tasks=pending_tasks,
                          overdue_tasks=overdue_tasks,
+                         active_timer_count=active_timer_count,
                          recent_tasks=recent_tasks,
                          total_time_hours=round(total_time_hours, 2))
 
@@ -322,7 +411,8 @@ def tasks():
                          current_status=status,
                          current_priority=priority,
                          current_tag=tag,
-                         current_folder=folder_id)
+                         current_folder=folder_id,
+                         active_timers=active_timers)
 
 
 @app.route('/task/create', methods=['GET', 'POST'])
@@ -345,6 +435,8 @@ def create_task():
         if due_date_str:
             try:
                 due_date = datetime.strptime(due_date_str, '%Y-%m-%d')
+                if due_date:
+                    due_date = PH_TIMEZONE.localize(due_date)
             except ValueError:
                 flash('Invalid date format', 'error')
                 return redirect(url_for('create_task'))
@@ -376,7 +468,13 @@ def view_task(task_id):
         flash('Task not found', 'error')
         return redirect(url_for('tasks'))
     
-    return render_template('view_task.html', task=task, pm=pm)
+    is_timer_running = task_id in active_timers
+    
+    return render_template('view_task.html', 
+                         task=task, 
+                         pm=pm, 
+                         active_timers=active_timers,
+                         is_timer_running=is_timer_running)
 
 
 @app.route('/task/edit/<task_id>', methods=['GET', 'POST'])
@@ -404,6 +502,8 @@ def edit_task(task_id):
         if due_date_str:
             try:
                 due_date = datetime.strptime(due_date_str, '%Y-%m-%d')
+                if due_date:
+                    due_date = PH_TIMEZONE.localize(due_date)
             except ValueError:
                 flash('Invalid date format', 'error')
                 return redirect(url_for('edit_task', task_id=task_id))
@@ -520,7 +620,7 @@ def search():
     results = pm.search_tasks(query)
     folders = pm.list_folders()
     
-    return render_template('search.html', tasks=results, query=query, folders=folders)
+    return render_template('mysearch.html', tasks=results, query=query, folders=folders)
 
 
 @app.route('/reports')
@@ -582,7 +682,9 @@ def reports_date_range():
             try:
                 start_date = datetime.strptime(start_date_str, '%Y-%m-%d')
                 end_date = datetime.strptime(end_date_str, '%Y-%m-%d')
-                end_date = end_date.replace(hour=23, minute=59, second=59)
+                
+                start_date = PH_TIMEZONE.localize(start_date.replace(hour=0, minute=0, second=0))
+                end_date = PH_TIMEZONE.localize(end_date.replace(hour=23, minute=59, second=59))
                 
                 report_data = pm.get_activity_summary_by_date_range(start_date, end_date)
                 
@@ -614,14 +716,49 @@ def reports_date_range():
                 return redirect(url_for('reports_date_range'))
     
     if not start_date:
-        end_date = datetime.now()
-        start_date = end_date - timedelta(days=30)
+        now = get_ph_time()
+        end_date = now
+        start_date = now - timedelta(days=30)
     
     return render_template('reports_date_range.html', 
                          report_data=report_data,
                          start_date=start_date.strftime('%Y-%m-%d'),
                          end_date=end_date.strftime('%Y-%m-%d'))
 
+
+# ============ COMPLETED TASKS REPORT ROUTES ============
+
+@app.route('/reports/completed-tasks')
+def completed_tasks_report():
+    """View completed tasks report."""
+    report = pm.generate_completed_tasks_report()
+    text_report = pm.generate_completed_tasks_report_text()
+    
+    return render_template('completed_tasks_report.html', 
+                         report=report, 
+                         text_report=text_report)
+
+
+@app.route('/reports/completed-tasks/download')
+def download_completed_tasks_report():
+    """Download completed tasks report as text file."""
+    text_report = pm.generate_completed_tasks_report_text()
+    
+    return Response(
+        text_report,
+        mimetype='text/plain',
+        headers={'Content-Disposition': 'attachment; filename=completed_tasks_report.txt'}
+    )
+
+
+@app.route('/api/completed-tasks-report')
+def api_completed_tasks_report():
+    """API endpoint for completed tasks report."""
+    report = pm.generate_completed_tasks_report()
+    return jsonify(report)
+
+
+# ============ API ROUTES ============
 
 @app.route('/api/tasks')
 def api_tasks():

@@ -5,10 +5,11 @@
 {% block content %}
 <div class="section-header">
     <h1>📊 Reports & Analytics</h1>
-    <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
-        <a href="{{ url_for('reports_date_range') }}" class="btn btn-primary">📅 Date Range</a>
-        <a href="{{ url_for('reports') }}" class="btn btn-outline">📊 Overall</a>
-    </div>
+    <div style="display: flex; gap: 0.5rem; flex-wrap: wrap; margin-bottom: 1.5rem;">
+    <a href="{{ url_for('reports_date_range') }}" class="btn btn-primary">📅 Date Range</a>
+    <a href="{{ url_for('completed_tasks_report') }}" class="btn btn-success">✅ Completed Tasks</a>
+    <a href="{{ url_for('reports') }}" class="btn btn-outline">📊 Overall</a>
+</div>
 </div>
 
 <div class="grid-3">

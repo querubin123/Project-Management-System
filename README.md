@@ -1,6 +1,6 @@
 # 📋 Project Management System
 
-A comprehensive project management application built with Flask that allows you to manage tasks, folders, time tracking, and generate detailed reports.
+A comprehensive project management application built with Flask that allows you to manage tasks, folders, time tracking, and generate detailed reports with Philippine Timezone support.
 
 ## ✨ Features
 
@@ -10,6 +10,7 @@ A comprehensive project management application built with Flask that allows you 
 - Task status distribution
 - Priority breakdown
 - Recent tasks quick view
+- Active timer count
 
 ### 📌 Task Management
 
@@ -32,6 +33,8 @@ A comprehensive project management application built with Flask that allows you 
 - Start and stop timers for tasks
 - Manual time entry
 - Real-time timer display
+- Multiple simultaneous timers
+- Philippine Timezone support (PHT/UTC+8)
 - Automatic status updates
 
 ### 📈 Reports & Analytics
@@ -41,13 +44,15 @@ A comprehensive project management application built with Flask that allows you 
 - Date range reports
 - Folder performance metrics
 - Overdue task tracking
+- Completed tasks report with bullet format
+- Time analysis by task and folder
 
 ## 🚀 Quick Start
 
 ### Prerequisites
 
 - Python 3.8 or higher
-- pip, the Python package manager
+- pip (Python package manager)
 
 ### Installation
 
@@ -58,11 +63,11 @@ A comprehensive project management application built with Flask that allows you 
    cd project-management-system
    ```
 
-2. Create a virtual environment. This step is optional but recommended:
+2. Create a virtual environment (optional but recommended):
 
    ```bash
    python -m venv venv
-   source venv/bin/activate  # On Windows: venv\\Scripts\\activate
+   source venv/bin/activate  # On Windows: venv\Scripts\activate
    ```
 
 3. Install dependencies:
@@ -79,17 +84,19 @@ A comprehensive project management application built with Flask that allows you 
 
 5. Open your browser and navigate to:
 
-   [http://localhost:5000](http://localhost:5000)
+   ```text
+   http://localhost:5000
+   ```
 
 ## 🚀 Deployment
 
 ### Deploy to Render (Recommended)
 
-1. Push your code to GitHub.
-2. Go to [Render](https://render.com).
-3. Click **New +** → **Web Service**.
-4. Connect your GitHub repository.
-5. Configure the service as follows:
+1. Push your code to GitHub
+2. Go to [render.com](https://render.com/)
+3. Click **New +** → **Web Service**
+4. Connect your GitHub repository
+5. Configure:
 
    | Setting | Value |
    |---|---|
@@ -99,7 +106,7 @@ A comprehensive project management application built with Flask that allows you 
    | Start Command | `gunicorn app:app` |
    | Plan | `Free` |
 
-6. Click **Create Web Service**.
+6. Click **Create Web Service**
 
 Your app will be live at:
 
@@ -107,20 +114,27 @@ Your app will be live at:
 
 ### Deploy to Heroku
 
-1. Install the Heroku CLI.
+1. Install Heroku CLI
 2. Create a `Procfile`:
 
    ```text
    web: gunicorn app:app
    ```
 
-3. Deploy the application:
+3. Deploy:
 
    ```bash
    heroku create project-management-system
    git push heroku main
    heroku open
    ```
+
+### Deploy to Azure App Service
+
+```bash
+# Install Azure CLI
+az webapp up --runtime PYTHON:3.11 --sku B1 --logs
+```
 
 ## 📁 Project Structure
 
@@ -133,110 +147,165 @@ project-management-system/
 ├── render.yaml               # Render deployment config
 ├── project_data.json         # Data storage (auto-created)
 └── templates/                # HTML templates
-    ├── base.html
-    ├── index.html
-    ├── tasks.html
-    ├── folders.html
-    ├── view_task.html
-    ├── create_task.html
-    ├── edit_task.html
-    ├── delete_task.html
-    ├── reports.html
-    ├── reports_date_range.html
-    ├── view_folder.html
-    ├── create_folder.html
-    └── search.html
+    ├── base.html             # Base template
+    ├── index.html            # Dashboard
+    ├── tasks.html            # Task management
+    ├── folders.html          # Folder management
+    ├── view_task.html        # Task details
+    ├── create_task.html      # Create task form
+    ├── edit_task.html        # Edit task form
+    ├── delete_task.html      # Delete confirmation
+    ├── reports.html          # Reports dashboard
+    ├── reports_date_range.html  # Date range reports
+    ├── view_folder.html      # Folder details
+    ├── create_folder.html    # Create folder form
+    ├── active_timers.html    # Active timers page
+    ├── completed_tasks_report.html  # Completed tasks report
+    └── search.html           # Search results
 ```
 
 ## 💻 Usage Guide
 
 ### Creating a Task
 
-1. Click the **New Task** button.
-2. Fill in the task details.
-3. Select a folder, if applicable.
-4. Add a due date and tags.
-5. Click **Create Task**.
+1. Click **New Task** button
+2. Fill in task details
+3. Select a folder (optional)
+4. Add due date and tags
+5. Click **Create Task**
 
 ### Tracking Time
 
-1. Open a task.
-2. Click **Start Timer**.
-3. Work on the task.
-4. Click **Stop Timer**.
-5. Add a description.
-6. Time is logged automatically.
+1. Open a task
+2. Click **Start Timer**
+3. Work on the task
+4. Click **Stop Timer**
+5. Add a description
+6. Time is automatically logged
+
+### Running Multiple Timers
+
+1. Open Task A → Click **Start Timer**
+2. Open Task B in new tab → Click **Start Timer**
+3. Open Task C in new tab → Click **Start Timer**
+4. Click **Timers** in navigation to see all running timers
+5. Stop individual timers from the Timers page
 
 ### Managing Folders
 
-1. Go to the **Folders** page.
-2. Click **New Folder**.
-3. Enter the folder name and description.
-4. Select a parent folder, if applicable.
+1. Go to **Folders** page
+2. Click **New Folder**
+3. Enter folder name and description
+4. Select parent folder (optional)
 
 ### Generating Reports
 
-1. Go to the **Reports** page.
-2. Select **Date Range Report**.
-3. Choose the start and end dates.
-4. Click **Generate Report**.
+1. Go to **Reports** page
+2. Select **Date Range Report** for custom date filtering
+3. Select **Completed Tasks Report** for bullet-format report
+4. Choose start and end dates
+5. Click **Generate Report**
 
 ## 🛠️ Technologies Used
 
 - **Backend:** Python 3.11, Flask 2.3+
-- **Frontend:** HTML5, CSS3, JavaScript
+- **Frontend:** HTML5, CSS3, JavaScript, Font Awesome Icons
 - **Database:** JSON file storage
+- **Timezone:** Philippine Time (PHT/UTC+8)
 - **Deployment:** Render, Heroku, Azure
 
 ## 📊 API Endpoints
 
 | Endpoint | Method | Description |
 |---|---|---|
-| `/api/tasks` | `GET` | Get all tasks as JSON |
-| `/api/task/<id>` | `GET` | Get a specific task as JSON |
-| `/task/<id>/timer/start` | `POST` | Start the timer for a task |
-| `/task/<id>/timer/stop` | `POST` | Stop the timer for a task |
-| `/task/<id>/timer/status` | `GET` | Check the timer status |
+| `/api/tasks` | `GET` | Get all tasks (JSON) |
+| `/api/task/<id>` | `GET` | Get specific task (JSON) |
+| `/api/timers/active` | `GET` | Get all active timers |
+| `/api/completed-tasks-report` | `GET` | Get completed tasks report (JSON) |
+| `/task/<id>/timer/start` | `POST` | Start timer |
+| `/task/<id>/timer/stop` | `POST` | Stop timer |
+| `/task/<id>/timer/status` | `GET` | Check timer status |
+| `/task/<id>/timer/cancel` | `POST` | Cancel timer |
 
 ## 🔧 Environment Variables
 
 | Variable | Description | Required |
 |---|---|---|
 | `SECRET_KEY` | Flask secret key | Yes |
-| `PORT` | Port on which the application runs | No, defaults to `5000` |
-| `FLASK_ENV` | Flask environment | No |
+| `PORT` | Port to run on | No (default: 5000) |
+| `FLASK_ENV` | Environment (development/production) | No |
 
 ## 📝 Data Storage
 
-The application uses JSON file storage by default through `project_data.json`. For production deployments, consider upgrading to one of the following database options:
+The application uses JSON file storage by default (`project_data.json`). For production, consider upgrading to:
 
-- MongoDB: `pip install pymongo`
-- PostgreSQL: `pip install psycopg2`
-- SQLite: Built into Python
+- **MongoDB:** `pip install pymongo`
+- **PostgreSQL:** `pip install psycopg2`
+- **SQLite:** Built-in with Python
+
+## 🧪 Testing
+
+```bash
+# Run tests (if you have test files)
+python -m pytest tests/
+
+# Check code style
+flake8 app.py project_manager.py
+```
 
 ## 🤝 Contributing
 
-1. Fork the repository.
-2. Create a feature branch:
-
-   ```bash
-   git checkout -b feature-name
-   ```
-
-3. Commit your changes:
-
-   ```bash
-   git commit -m "Add feature"
-   ```
-
-4. Push the branch:
-
-   ```bash
-   git push origin feature-name
-   ```
-
-5. Create a pull request.
+1. Fork the repository
+2. Create a feature branch: `git checkout -b feature-name`
+3. Commit changes: `git commit -m 'Add feature'`
+4. Push: `git push origin feature-name`
+5. Create a Pull Request
 
 ## 📄 License
 
-This project is licensed under the MIT License.
+This project is licensed under the MIT License - see the [LICENSE](https://license/) file for details.
+
+## 👨‍💻 Author
+
+**Querubin Zacarias**
+
+- GitHub: [@querubin123](https://github.com/querubin123)
+- LinkedIn: [Querubin Zacarias](https://www.linkedin.com/in/querubin-zacarias/)
+
+## 🙏 Acknowledgments
+
+- Flask framework
+- Render for free hosting
+- All contributors and users
+
+## 🗺️ Roadmap
+
+- [ ] User authentication
+- [ ] Team collaboration features
+- [ ] Email notifications
+- [ ] Export reports (PDF/Excel)
+- [ ] Mobile app (React Native)
+- [ ] Integration with calendars
+- [ ] Time tracking visualization
+- [ ] File attachments
+
+---
+
+⭐ **Star this repository if you find it helpful!**
+
+Made with ❤️ by [Querubin Zacarias]
+
+---
+
+## Additional Files
+
+### requirements.txt
+
+```text
+Flask>=2.3.0
+pandas>=2.0.0
+plotly>=5.14.0
+python-dateutil>=2.8.2
+pytz>=2023.3
+gunicorn>=20.1.0
+```

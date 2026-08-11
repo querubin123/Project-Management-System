@@ -1,0 +1,228 @@
+{% extends "base.html" %}
+
+{% block title %}Completed Tasks Report - Project Management System{% endblock %}
+
+{% block content %}
+<div class="section-header">
+    <div>
+        <h1><i class="fas fa-check-circle" style="color: #22C55E;"></i> Completed Tasks Report</h1>
+        <span class="subtitle">Detailed report of all completed tasks</span>
+    </div>
+    <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
+        <a href="{{ url_for('download_completed_tasks_report') }}" class="btn btn-success">
+            <i class="fas fa-download"></i> Download Report
+        </a>
+        <a href="{{ url_for('reports') }}" class="btn btn-outline">
+            <i class="fas fa-arrow-left"></i> Back to Reports
+        </a>
+    </div>
+</div>
+
+<!-- Summary Statistics -->
+<div class="grid-4">
+    <div class="stat-card success">
+        <span class="stat-icon">✅</span>
+        <div class="stat-number">{{ report.total_completed }}</div>
+        <div class="stat-label">Completed Tasks</div>
+    </div>
+    <div class="stat-card primary">
+        <span class="stat-icon">⏱️</span>
+        <div class="stat-number">{{ report.total_hours }}</div>
+        <div class="stat-label">Total Hours</div>
+    </div>
+    <div class="stat-card warning">
+        <span class="stat-icon">📊</span>
+        <div class="stat-number">{{ report.average_hours }}</div>
+        <div class="stat-label">Avg Hours per Task</div>
+    </div>
+    <div class="stat-card">
+        <span class="stat-icon">📅</span>
+        <div class="stat-number">{{ report.generated_at[:10] }}</div>
+        <div class="stat-label">Report Date</div>
+    </div>
+</div>
+
+<!-- Report Text Preview -->
+<div class="card">
+    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem;">
+        <h3 class="card-title" style="margin-bottom: 0;"><i class="fas fa-file-alt"></i> Report Preview</h3>
+        <span class="text-muted" style="font-size: 0.75rem;">
+            <i class="far fa-clock"></i> Generated: {{ report.generated_at|ph_datetime }}
+        </span>
+    </div>
+    <div style="background: #0F172A; padding: 1.5rem; border-radius: var(--radius-sm); font-family: 'Courier New', monospace; font-size: 0.85rem; white-space: pre-wrap; max-height: 500px; overflow-y: auto; border: 1px solid var(--gray-200); color: #E2E8F0;">
+        {{ text_report }}
+    </div>
+</div>
+
+<div class="grid-3">
+    <!-- By Priority -->
+    <div class="card">
+        <h3 class="card-title"><i class="fas fa-flag"></i> By Priority</h3>
+        <div style="margin-top: 0.5rem;">
+            <div style="display: flex; justify-content: space-between; padding: 0.5rem 0; border-bottom: 2px solid var(--gray-200); font-weight: 600; color: var(--gray-700);">
+                <span>Priority</span>
+                <span>Tasks / Hours</span>
+            </div>
+            {% for priority, count in report.by_priority.items() %}
+            <div style="display: flex; justify-content: space-between; padding: 0.5rem 0; border-bottom: 1px solid var(--gray-100);">
+                <span class="priority-{{ priority }}">
+                    <i class="fas fa-circle" style="font-size: 0.5rem; vertical-align: middle; margin-right: 0.25rem;"></i>
+                    {{ priority|capitalize }}
+                </span>
+                <span>
+                    <strong>{{ count }}</strong> tasks 
+                    <span class="text-muted" style="margin-left: 0.5rem;">({{ report.by_priority_hours[priority] }}h)</span>
+                </span>
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+    
+    <!-- By Folder -->
+    <div class="card">
+        <h3 class="card-title"><i class="fas fa-folder"></i> By Folder</h3>
+        <div style="margin-top: 0.5rem;">
+            {% if report.by_folder %}
+                <div style="display: flex; justify-content: space-between; padding: 0.5rem 0; border-bottom: 2px solid var(--gray-200); font-weight: 600; color: var(--gray-700);">
+                    <span>Folder</span>
+                    <span>Tasks / Hours</span>
+                </div>
+                {% for folder, stats in report.by_folder.items() %}
+                <div style="display: flex; justify-content: space-between; padding: 0.5rem 0; border-bottom: 1px solid var(--gray-100);">
+                    <span><i class="fas fa-folder" style="color: #F59E0B; margin-right: 0.5rem;"></i>{{ folder }}</span>
+                    <span>
+                        <strong>{{ stats.count }}</strong> tasks 
+                        <span class="text-muted" style="margin-left: 0.5rem;">({{ stats.hours }}h)</span>
+                    </span>
+                </div>
+                {% endfor %}
+            {% else %}
+                <div class="text-muted" style="text-align: center; padding: 1rem 0;">No folder data available</div>
+            {% endif %}
+        </div>
+    </div>
+    
+    <!-- Top Performers -->
+    <div class="card">
+        <h3 class="card-title"><i class="fas fa-trophy" style="color: #F59E0B;"></i> Top Performers</h3>
+        <p class="text-muted text-sm" style="margin-bottom: 0.75rem;">Tasks with most time spent</p>
+        {% set top_tasks = report.tasks[:3] %}
+        {% if top_tasks %}
+            <div style="display: flex; flex-direction: column; gap: 0.5rem;">
+                {% for task in top_tasks %}
+                <div style="display: flex; justify-content: space-between; align-items: center; padding: 0.5rem 0.75rem; background: var(--gray-50); border-radius: var(--radius-sm);">
+                    <div>
+                        <span style="font-weight: 700;">
+                            #{{ loop.index }}
+                        </span>
+                        <span style="margin-left: 0.5rem;">{{ task.title[:25] }}{% if task.title|length > 25 %}...{% endif %}</span>
+                    </div>
+                    <span><strong>{{ task.total_hours }}h</strong></span>
+                </div>
+                {% endfor %}
+            </div>
+        {% else %}
+            <div class="text-muted" style="text-align: center; padding: 1rem 0;">No completed tasks yet</div>
+        {% endif %}
+    </div>
+</div>
+
+<!-- Task List -->
+<div class="card">
+    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem;">
+        <h2 class="card-title" style="margin-bottom: 0;"><i class="fas fa-list"></i> Completed Tasks</h2>
+        <span class="text-muted" style="font-size: 0.8rem;">
+            <i class="fas fa-tasks"></i> {{ report.tasks|length }} tasks total
+        </span>
+    </div>
+    {% if report.tasks %}
+        <div style="overflow-x: auto;">
+            <table style="width: 100%; border-collapse: collapse; font-size: 0.9rem;">
+                <thead>
+                    <tr style="background: var(--gray-100); border-bottom: 2px solid var(--gray-200);">
+                        <th style="padding: 0.75rem; text-align: left; font-weight: 600; color: var(--gray-700); width: 50px;">#</th>
+                        <th style="padding: 0.75rem; text-align: left; font-weight: 600; color: var(--gray-700);">Task</th>
+                        <th style="padding: 0.75rem; text-align: center; font-weight: 600; color: var(--gray-700); width: 100px;">Priority</th>
+                        <th style="padding: 0.75rem; text-align: center; font-weight: 600; color: var(--gray-700); width: 150px;">Tags</th>
+                        <th style="padding: 0.75rem; text-align: center; font-weight: 600; color: var(--gray-700); width: 80px;">Hours</th>
+                        <th style="padding: 0.75rem; text-align: center; font-weight: 600; color: var(--gray-700); width: 80px;">Entries</th>
+                        <th style="padding: 0.75rem; text-align: center; font-weight: 600; color: var(--gray-700); width: 60px;">Action</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for task in report.tasks %}
+                    <tr style="border-bottom: 1px solid var(--gray-100);">
+                        <td style="padding: 0.75rem; text-align: center; font-weight: 600; color: var(--gray-500);">{{ loop.index }}</td>
+                        <td style="padding: 0.75rem;">
+                            <div>
+                                <a href="{{ url_for('view_task', task_id=task.id) }}" style="text-decoration: none; color: var(--gray-900); font-weight: 500;">
+                                    {{ task.title }}
+                                </a>
+                                {% if task.description %}
+                                    <div class="text-muted text-sm" style="margin-top: 0.15rem;">{{ task.description[:60] }}{% if task.description|length > 60 %}...{% endif %}</div>
+                                {% endif %}
+                            </div>
+                        </td>
+                        <td style="padding: 0.75rem; text-align: center;">
+                            {% if task.priority == 'high' %}
+                                <span style="padding: 0.25rem 0.75rem; border-radius: 20px; font-size: 0.7rem; font-weight: 600; display: inline-block; background: #FEE2E2; color: #991B1B;">High</span>
+                            {% elif task.priority == 'medium' %}
+                                <span style="padding: 0.25rem 0.75rem; border-radius: 20px; font-size: 0.7rem; font-weight: 600; display: inline-block; background: #FEF3C7; color: #92400E;">Medium</span>
+                            {% else %}
+                                <span style="padding: 0.25rem 0.75rem; border-radius: 20px; font-size: 0.7rem; font-weight: 600; display: inline-block; background: #D1FAE5; color: #065F46;">Low</span>
+                            {% endif %}
+                        </td>
+                        <td style="padding: 0.75rem; text-align: center;">
+                            {% for tag in task.tags[:2] %}
+                                <span class="tag">{{ tag }}</span>
+                            {% endfor %}
+                            {% if task.tags|length > 2 %}
+                                <span class="text-muted" style="font-size: 0.7rem;">+{{ task.tags|length - 2 }}</span>
+                            {% endif %}
+                        </td>
+                        <td style="padding: 0.75rem; text-align: center;">
+                            <strong style="color: var(--primary);">{{ task.total_hours }}h</strong>
+                        </td>
+                        <td style="padding: 0.75rem; text-align: center;">
+                            <span class="text-muted">{{ task.time_entries_count }}</span>
+                        </td>
+                        <td style="padding: 0.75rem; text-align: center;">
+                            <a href="{{ url_for('view_task', task_id=task.id) }}" class="btn btn-primary btn-sm" style="padding: 0.2rem 0.5rem; font-size: 0.7rem;">
+                                <i class="fas fa-eye"></i>
+                            </a>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    {% else %}
+        <div class="empty-state">
+            <div class="empty-icon">📭</div>
+            <p style="font-size: 1.1rem; font-weight: 500;">No completed tasks found</p>
+            <p class="text-muted" style="margin-top: 0.5rem;">
+                <a href="{{ url_for('create_task') }}" style="color: var(--primary); text-decoration: none; font-weight: 500;">
+                    <i class="fas fa-arrow-right"></i> Start completing tasks
+                </a>
+            </p>
+        </div>
+    {% endif %}
+</div>
+
+<!-- Footer -->
+<div class="card" style="background: var(--gray-50); border-color: var(--gray-200);">
+    <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.5rem;">
+        <div>
+            <span class="text-muted" style="font-size: 0.8rem;">
+                <i class="fas fa-info-circle"></i> Report generated by Project Management System v2.0
+            </span>
+        </div>
+        <div>
+            <span class="text-muted" style="font-size: 0.8rem;">
+                <i class="far fa-clock"></i> {{ report.generated_at|ph_datetime }} (PHT)
+            </span>
+        </div>
+    </div>
+</div>
+{% endblock %}
