@@ -8,18 +8,21 @@
         <h1>📌 Tasks</h1>
         <span class="subtitle">Manage and track your tasks</span>
     </div>
-    <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
+    <div style="display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: center;">
+        <div class="view-switcher">
+            <a href="{{ url_for('tasks') }}" class="active"><i class="fas fa-list"></i> List</a>
+            <a href="{{ url_for('board') }}"><i class="fas fa-columns"></i> Board</a>
+        </div>
         <a href="{{ url_for('create_task') }}" class="btn btn-success">
             <i class="fas fa-plus"></i> New Task
         </a>
         <a href="{{ url_for('active_timers_view') }}" class="btn btn-primary">
             <i class="fas fa-clock"></i> Active Timers
         </a>
-        <form method="POST" action="{{ url_for('delete_completed_tasks') }}" style="display: inline;" onsubmit="return confirm('Delete all completed tasks? This action cannot be undone.')">
-            <button type="submit" class="btn btn-danger">
-                <i class="fas fa-trash"></i> Clear Completed
-            </button>
-        </form>
+        <button type="button" class="btn btn-danger" id="clear-completed-btn">
+            <i class="fas fa-trash"></i> Clear Completed
+        </button>
+        <form method="POST" action="{{ url_for('delete_completed_tasks') }}" id="clear-completed-form" style="display: none;"></form>
     </div>
 </div>
 
@@ -65,8 +68,26 @@
                 {% endfor %}
             </select>
         </div>
+        <div class="form-group" style="margin-bottom: 0; flex: 1; min-width: 140px;">
+            <label for="sort_by"><i class="fas fa-arrow-down-wide-short"></i> Sort By</label>
+            <select id="sort_by" name="sort_by">
+                <option value="updated_at" {% if current_sort == 'updated_at' %}selected{% endif %}>Last Updated</option>
+                <option value="created_at" {% if current_sort == 'created_at' %}selected{% endif %}>Created Date</option>
+                <option value="due_date" {% if current_sort == 'due_date' %}selected{% endif %}>Due Date</option>
+                <option value="priority" {% if current_sort == 'priority' %}selected{% endif %}>Priority</option>
+                <option value="title" {% if current_sort == 'title' %}selected{% endif %}>Title</option>
+                <option value="total_time" {% if current_sort == 'total_time' %}selected{% endif %}>Time Logged</option>
+            </select>
+        </div>
+        <div class="form-group" style="margin-bottom: 0; min-width: 90px;">
+            <label for="order"><i class="fas fa-sort"></i> Order</label>
+            <select id="order" name="order">
+                <option value="desc" {% if current_order == 'desc' %}selected{% endif %}>Desc</option>
+                <option value="asc" {% if current_order == 'asc' %}selected{% endif %}>Asc</option>
+            </select>
+        </div>
         <button type="submit" class="btn btn-primary" style="margin-bottom: 0;">
-            <i class="fas fa-filter"></i> Filter
+            <i class="fas fa-filter"></i> Apply
         </button>
         <a href="{{ url_for('tasks') }}" class="btn btn-outline" style="margin-bottom: 0;">
             <i class="fas fa-times"></i> Clear
@@ -74,58 +95,249 @@
     </form>
 </div>
 
-<div class="card">
-    {% if tasks %}
-        <p class="text-muted" style="margin-bottom: 1rem;">
-            <i class="fas fa-list"></i> Showing {{ tasks|length }} task(s)
-        </p>
-        {% for task in tasks %}
-        <div class="task-item">
-            <div class="task-info">
-                <a href="{{ url_for('view_task', task_id=task.id) }}" class="task-title">
-                    {{ task.title }}
-                </a>
-                {% if task.id in active_timers %}
-                    <span class="timer-running-badge">
-                        <span class="dot"></span> Running
-                    </span>
-                {% endif %}
-                <span class="task-status status-{{ task.status }}">{{ task.status.replace('_', ' ') }}</span>
-                <span class="priority-{{ task.priority }}">{{ task.priority }}</span>
-                {% for tag in task.tags[:3] %}
-                    <span class="tag">{{ tag }}</span>
-                {% endfor %}
-                {% if task.due_date %}
-                    <span class="text-muted text-sm">
-                        <i class="far fa-calendar-alt"></i> {{ task.due_date|ph_date }}
-                    </span>
-                {% endif %}
-            </div>
-            <div>
-                <span class="text-muted" style="margin-right: 1rem; font-size: 0.85rem;">
-                    <i class="fas fa-hourglass-half"></i> {{ task.get_total_time_hours() }}h
-                </span>
-                <a href="{{ url_for('view_task', task_id=task.id) }}" class="btn btn-primary btn-sm">
-                    <i class="fas fa-eye"></i> View
-                </a>
-                <a href="{{ url_for('delete_task', task_id=task.id) }}" 
-                   class="btn btn-danger btn-sm"
-                   onclick='return confirm("Delete task \"{{ task.title }}\"? This action cannot be undone.")'>
-                    <i class="fas fa-trash"></i>
-                </a>
-            </div>
-        </div>
-        {% endfor %}
-    {% else %}
-        <div class="empty-state">
-            <div class="empty-icon">📭</div>
-            <p>No tasks found matching your filters.</p>
-            <div class="empty-action">
-                <a href="{{ url_for('create_task') }}" class="btn btn-success">
-                    <i class="fas fa-plus"></i> Create a new task
-                </a>
-            </div>
-        </div>
-    {% endif %}
+<!-- Bulk action bar -->
+<div class="bulk-bar" id="bulk-bar">
+    <div>
+        <strong id="bulk-count">0</strong> task(s) selected
+    </div>
+    <div class="bulk-actions">
+        <select id="bulk-folder-select" style="padding: 0.4rem 0.6rem; border-radius: var(--radius-sm); border: 1px solid var(--border-color); background: var(--bg-surface); color: var(--text-primary); font-size: 0.85rem;">
+            <option value="">Move to folder…</option>
+            {% for folder in folders %}
+                <option value="{{ folder.id }}">{{ folder.name }}</option>
+            {% endfor %}
+        </select>
+        <button type="button" class="btn btn-outline btn-sm" onclick="submitBulkAction('move')"><i class="fas fa-folder"></i> Move</button>
+        <button type="button" class="btn btn-outline btn-sm" onclick="submitBulkAction('completed')"><i class="fas fa-check"></i> Mark Completed</button>
+        <button type="button" class="btn btn-outline btn-sm" onclick="submitBulkAction('in_progress')"><i class="fas fa-spinner"></i> Mark In Progress</button>
+        <button type="button" class="btn btn-danger btn-sm" onclick="confirmBulkDelete()"><i class="fas fa-trash"></i> Delete</button>
+    </div>
 </div>
+
+<form id="bulk-action-form" method="POST" action="{{ url_for('bulk_task_action') }}">
+    <input type="hidden" name="action" id="bulk-action-input">
+    <input type="hidden" name="folder_id" id="bulk-folder-input">
+
+    <div class="card">
+        {% if tasks %}
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem;">
+                <p class="text-muted" style="margin-bottom: 0;">
+                    <i class="fas fa-list"></i>
+                    Showing {{ pagination.page_items|length }} of {{ pagination.total }} task(s)
+                    {% if pagination.total_pages > 1 %}(page {{ pagination.page }} of {{ pagination.total_pages }}){% endif %}
+                </p>
+                <label style="display: flex; align-items: center; gap: 0.4rem; font-size: 0.8rem; color: var(--text-secondary); cursor: pointer;">
+                    <input type="checkbox" id="select-all-checkbox"> Select all
+                </label>
+            </div>
+            {% for task in tasks %}
+            <div class="task-item">
+                <div class="task-info">
+                    <input type="checkbox" class="task-select-checkbox" name="task_ids" value="{{ task.id }}" style="margin-right: 0.25rem;">
+                    <a href="{{ url_for('view_task', task_id=task.id) }}" class="task-link task-title" data-task-id="{{ task.id }}">
+                        {{ task.title }}
+                    </a>
+                    {% if task.id in active_timers %}
+                        <span class="timer-running-badge">
+                            <span class="dot"></span> Running
+                        </span>
+                    {% endif %}
+                    <select class="inline-edit-select status-{{ task.status }}" data-role="status-select" data-task-id="{{ task.id }}">
+                        <option value="pending" {% if task.status == 'pending' %}selected{% endif %}>Pending</option>
+                        <option value="in_progress" {% if task.status == 'in_progress' %}selected{% endif %}>In Progress</option>
+                        <option value="completed" {% if task.status == 'completed' %}selected{% endif %}>Completed</option>
+                        <option value="archived" {% if task.status == 'archived' %}selected{% endif %}>Archived</option>
+                    </select>
+                    <select class="inline-edit-select priority-pill-{{ task.priority }}" data-role="priority-select" data-task-id="{{ task.id }}">
+                        <option value="low" {% if task.priority == 'low' %}selected{% endif %}>Low</option>
+                        <option value="medium" {% if task.priority == 'medium' %}selected{% endif %}>Medium</option>
+                        <option value="high" {% if task.priority == 'high' %}selected{% endif %}>High</option>
+                    </select>
+                    {% for tag in task.tags[:3] %}
+                        <span class="tag">{{ tag }}</span>
+                    {% endfor %}
+                    {% if task.due_date %}
+                        <span class="text-muted text-sm">
+                            <i class="far fa-calendar-alt"></i> {{ task.due_date|ph_date }}
+                        </span>
+                    {% endif %}
+                    {% if task.subtasks %}
+                        <span class="text-muted text-sm">
+                            <i class="fas fa-list-check"></i> {{ task.subtasks|selectattr('done')|list|length }}/{{ task.subtasks|length }}
+                        </span>
+                    {% endif %}
+                </div>
+                <div>
+                    <span class="text-muted" style="margin-right: 1rem; font-size: 0.85rem;">
+                        <i class="fas fa-hourglass-half"></i> {{ task.get_total_time_hours() }}h
+                    </span>
+                    <a href="{{ url_for('view_task', task_id=task.id) }}" class="task-link btn btn-primary btn-sm" data-task-id="{{ task.id }}">
+                        <i class="fas fa-eye"></i> View
+                    </a>
+                    <a href="{{ url_for('delete_task', task_id=task.id) }}" class="btn btn-danger btn-sm" data-task-title="{{ task.title }}">
+                        <i class="fas fa-trash"></i>
+                    </a>
+                </div>
+            </div>
+            {% endfor %}
+
+            {% if pagination.total_pages > 1 %}
+            <div class="pagination">
+                {% set qs = request.args.to_dict() %}
+                {% if pagination.has_prev %}
+                    {% set _ = qs.update({'page': pagination.page - 1}) %}
+                    <a href="{{ url_for('tasks', **qs) }}"><i class="fas fa-chevron-left"></i></a>
+                {% else %}
+                    <span class="disabled"><i class="fas fa-chevron-left"></i></span>
+                {% endif %}
+
+                {% for p in range(1, pagination.total_pages + 1) %}
+                    {% set qs2 = request.args.to_dict() %}
+                    {% set _ = qs2.update({'page': p}) %}
+                    {% if p == pagination.page %}
+                        <span class="current">{{ p }}</span>
+                    {% else %}
+                        <a href="{{ url_for('tasks', **qs2) }}">{{ p }}</a>
+                    {% endif %}
+                {% endfor %}
+
+                {% if pagination.has_next %}
+                    {% set qs3 = request.args.to_dict() %}
+                    {% set _ = qs3.update({'page': pagination.page + 1}) %}
+                    <a href="{{ url_for('tasks', **qs3) }}"><i class="fas fa-chevron-right"></i></a>
+                {% else %}
+                    <span class="disabled"><i class="fas fa-chevron-right"></i></span>
+                {% endif %}
+            </div>
+            {% endif %}
+        {% else %}
+            <div class="empty-state">
+                <div class="empty-icon">📭</div>
+                <p>No tasks found matching your filters.</p>
+                <div class="empty-action">
+                    <a href="{{ url_for('create_task') }}" class="btn btn-success">
+                        <i class="fas fa-plus"></i> Create a new task
+                    </a>
+                </div>
+            </div>
+        {% endif %}
+    </div>
+</form>
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    // ===== Inline status/priority editing =====
+    // One generic binder for both selects instead of two copy-pasted blocks —
+    // status and priority quick-edit are the same interaction, just a
+    // different field/class-prefix/label.
+    const STATUS_LABELS = { pending: 'pending', in_progress: 'in progress', completed: 'completed', archived: 'archived' };
+
+    function bindInlineEditSelect(sel, field, classPrefix, formatLabel) {
+        let previous = sel.value;
+        sel.addEventListener('change', function() {
+            const taskId = sel.getAttribute('data-task-id');
+            const newValue = sel.value;
+            sel.classList.add('saving');
+            PMS.updateTaskField(taskId, field, newValue)
+                .then(function(data) {
+                    sel.classList.remove('saving');
+                    if (!data.success) {
+                        sel.value = previous;
+                        showToast(data.error || ('Could not update ' + field), 'error');
+                        return;
+                    }
+                    sel.className = 'inline-edit-select ' + classPrefix + newValue;
+                    previous = newValue;
+                    showToast(formatLabel(newValue) + ' set', 'success');
+                })
+                .catch(function() {
+                    sel.classList.remove('saving');
+                    sel.value = previous;
+                    showToast('Error updating ' + field, 'error');
+                });
+        });
+    }
+
+    document.querySelectorAll('select[data-role="status-select"]').forEach(function(sel) {
+        bindInlineEditSelect(sel, 'status', 'status-', function(v) {
+            return 'Status: ' + (STATUS_LABELS[v] || v);
+        });
+    });
+
+    document.querySelectorAll('select[data-role="priority-select"]').forEach(function(sel) {
+        bindInlineEditSelect(sel, 'priority', 'priority-pill-', function(v) {
+            return 'Priority: ' + v;
+        });
+    });
+
+    const checkboxes = Array.from(document.querySelectorAll('.task-select-checkbox'));
+    const bulkBar = document.getElementById('bulk-bar');
+    const bulkCount = document.getElementById('bulk-count');
+    const selectAll = document.getElementById('select-all-checkbox');
+
+    function refreshBulkBar() {
+        const selected = checkboxes.filter(cb => cb.checked);
+        bulkCount.textContent = selected.length;
+        bulkBar.classList.toggle('visible', selected.length > 0);
+    }
+
+    checkboxes.forEach(cb => cb.addEventListener('change', refreshBulkBar));
+
+    if (selectAll) {
+        selectAll.addEventListener('change', function() {
+            checkboxes.forEach(cb => { cb.checked = selectAll.checked; });
+            refreshBulkBar();
+        });
+    }
+
+    window.submitBulkAction = function(action) {
+        const selected = checkboxes.filter(cb => cb.checked);
+        if (!selected.length) {
+            showToast('Select at least one task first', 'warning');
+            return;
+        }
+        if (action === 'move') {
+            const folderId = document.getElementById('bulk-folder-select').value;
+            if (!folderId) {
+                showToast('Choose a folder to move to', 'warning');
+                return;
+            }
+            document.getElementById('bulk-folder-input').value = folderId;
+        }
+        document.getElementById('bulk-action-input').value = action;
+        document.getElementById('bulk-action-form').submit();
+    };
+
+    window.confirmBulkDelete = function() {
+        const selected = checkboxes.filter(cb => cb.checked);
+        if (!selected.length) {
+            showToast('Select at least one task first', 'warning');
+            return;
+        }
+        showConfirmModal(
+            'Delete ' + selected.length + ' selected task(s)? This cannot be undone.',
+            function() { submitBulkAction('delete'); },
+            { title: 'Delete tasks', confirmLabel: 'Delete' }
+        );
+    };
+
+    // Delete single task via modal instead of navigating straight to confirm page
+    document.querySelectorAll('a[href*="/task/delete/"]').forEach(function(link) {
+        link.addEventListener('click', function(e) {
+            e.preventDefault();
+            const href = link.getAttribute('href');
+            const taskId = href.split('/').pop();
+            PMS.confirmDeleteTask(taskId, link.getAttribute('data-task-title'));
+        });
+    });
+
+    document.getElementById('clear-completed-btn').addEventListener('click', function() {
+        showConfirmModal('Delete all completed tasks? This action cannot be undone.', function() {
+            document.getElementById('clear-completed-form').submit();
+        }, { title: 'Clear completed tasks', confirmLabel: 'Delete all' });
+    });
+});
+</script>
 {% endblock %}

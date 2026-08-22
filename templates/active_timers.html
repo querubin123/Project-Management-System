@@ -43,7 +43,7 @@
         {% for timer in timers %}
         <div class="timer-item">
             <div style="flex: 1;">
-                <a href="{{ url_for('view_task', task_id=timer.task_id) }}" style="text-decoration: none; color: var(--gray-900); font-weight: 600; font-size: 1.05rem;">
+                <a href="{{ url_for('view_task', task_id=timer.task_id) }}" class="task-link" data-task-id="{{ timer.task_id }}" style="text-decoration: none; color: var(--gray-900); font-weight: 600; font-size: 1.05rem;">
                     {{ timer.task_title }}
                 </a>
                 <div style="margin-top: 0.25rem;">
@@ -63,7 +63,7 @@
                     </div>
                 </div>
                 <div style="display: flex; gap: 0.5rem; flex-direction: column;">
-                    <a href="{{ url_for('view_task', task_id=timer.task_id) }}" class="btn btn-primary btn-sm">
+                    <a href="{{ url_for('view_task', task_id=timer.task_id) }}" class="task-link btn btn-primary btn-sm" data-task-id="{{ timer.task_id }}">
                         <i class="fas fa-eye"></i> View
                     </a>
                     <button onclick="stopTimer('{{ timer.task_id }}', '{{ timer.task_title }}')" class="btn btn-danger btn-sm">
@@ -104,31 +104,17 @@
         }, 5000);
         
         function stopTimer(taskId, taskTitle) {
-            const description = prompt('Enter a description for this time entry:', `Worked on ${taskTitle}`);
-            if (description === null) {
-                return;
-            }
-            
-            const formData = new FormData();
-            formData.append('description', description);
-            
-            fetch(`/task/${taskId}/timer/stop`, {
-                method: 'POST',
-                body: formData
-            })
-            .then(response => response.json())
-            .then(data => {
-                if (data.success) {
-                    alert(`✅ Timer stopped! ${data.duration_minutes} minutes logged.`);
-                    location.reload();
-                } else {
-                    alert(`❌ Error: ${data.error}`);
-                }
-            })
-            .catch(error => {
-                console.error('Error:', error);
-                alert('Error stopping timer');
-            });
+            PMS.stopTimer(taskId, `Worked on ${taskTitle}`)
+                .then(data => {
+                    if (!data) return; // prompt cancelled
+                    if (data.success) {
+                        showToast(`Timer stopped! ${data.duration_minutes} minutes logged.`, 'success');
+                        setTimeout(() => location.reload(), 800);
+                    } else {
+                        showToast(data.error || 'Error stopping timer', 'error');
+                    }
+                })
+                .catch(() => showToast('Error stopping timer', 'error'));
         }
     </script>
 {% else %}

@@ -1,0 +1,122 @@
+{# Fragment rendered into the slide-in task panel via fetch(). Not a full page — no {% extends %}. #}
+<div class="panel-task" data-task-id="{{ task.id }}">
+    <div class="panel-task-header">
+        <div class="panel-task-titlebar">
+            <h2 class="panel-task-title">{{ task.title }}</h2>
+            <a href="{{ url_for('view_task', task_id=task.id) }}" class="btn btn-outline btn-sm" title="Open full page">
+                <i class="fas fa-up-right-from-square"></i>
+            </a>
+        </div>
+        <div class="panel-task-badges">
+            <span class="task-status status-{{ task.status }}">{{ task.status.replace('_', ' ') }}</span>
+            <span class="priority-{{ task.priority }}"><i class="fas fa-flag"></i> {{ task.priority }}</span>
+            {% if task.due_date %}
+                <span class="text-muted text-sm"><i class="far fa-calendar-alt"></i> {{ task.due_date|ph_date }}</span>
+            {% endif %}
+            <span class="text-muted text-sm"><i class="fas fa-hourglass-half"></i> {{ task.get_total_time_hours() }}h</span>
+        </div>
+        {% if task.description %}
+            <p class="panel-task-description">{{ task.description }}</p>
+        {% endif %}
+        {% if task.tags %}
+        <div style="margin-top: 0.5rem;">
+            {% for tag in task.tags %}<span class="tag">#{{ tag }}</span>{% endfor %}
+        </div>
+        {% endif %}
+    </div>
+
+    <!-- Quick status switcher -->
+    <div class="panel-section">
+        <div class="panel-section-label">Status</div>
+        <div class="status-switcher" id="panel-status-switcher">
+            <button type="button" class="status-switch-btn {% if task.status == 'pending' %}active{% endif %}" data-status="pending">Pending</button>
+            <button type="button" class="status-switch-btn {% if task.status == 'in_progress' %}active{% endif %}" data-status="in_progress">In Progress</button>
+            <button type="button" class="status-switch-btn {% if task.status == 'completed' %}active{% endif %}" data-status="completed">Completed</button>
+            <button type="button" class="status-switch-btn {% if task.status == 'archived' %}active{% endif %}" data-status="archived">Archived</button>
+        </div>
+    </div>
+
+    <!-- Live timer -->
+    <div class="panel-section">
+        <div class="panel-section-label">Timer</div>
+        <div id="panel-timer-display">00:00:00</div>
+        <div id="panel-timer-description" class="text-muted text-sm" style="text-align: center; margin-top: 0.4rem;">
+            Click "Start Timer" to begin tracking
+        </div>
+        <div style="display: flex; gap: 0.5rem; margin-top: 0.65rem;">
+            <button id="panel-start-timer-btn" class="btn btn-success btn-sm" style="flex: 1;">
+                <i class="fas fa-play"></i> Start Timer
+            </button>
+            <button id="panel-stop-timer-btn" class="btn btn-danger btn-sm" style="flex: 1; display: none;">
+                <i class="fas fa-stop"></i> Stop Timer
+            </button>
+            <button id="panel-cancel-timer-btn" class="btn btn-outline btn-sm" style="display: none;">
+                <i class="fas fa-times"></i>
+            </button>
+        </div>
+        <div id="panel-timer-message" class="text-sm" style="margin-top: 0.5rem; text-align: center; min-height: 1.2rem;"></div>
+    </div>
+
+    <!-- Checklist -->
+    <div class="panel-section">
+        <div class="panel-section-label" style="display: flex; justify-content: space-between;">
+            <span>Checklist</span>
+            {% set done = task.subtasks|selectattr('done')|list|length %}
+            <span id="panel-subtask-progress-label">{{ done }}/{{ task.subtasks|length }} done</span>
+        </div>
+        <div class="progress-bar-track" style="margin-bottom: 0.75rem;">
+            {% set pct = (done / task.subtasks|length * 100) if task.subtasks|length else 0 %}
+            <div class="progress-bar-fill" id="panel-subtask-progress-fill" data-initial-pct="{{ pct }}"></div>
+        </div>
+        <div id="panel-subtask-list">
+            {% for st in task.subtasks %}
+            <div class="subtask-item {% if st.done %}done{% endif %}" data-subtask-id="{{ st.id }}">
+                <button type="button" class="subtask-checkbox {% if st.done %}checked{% endif %}">
+                    {% if st.done %}<i class="fas fa-check"></i>{% endif %}
+                </button>
+                <span class="subtask-title">{{ st.title }}</span>
+                <button type="button" class="subtask-delete" aria-label="Delete subtask"><i class="fas fa-xmark"></i></button>
+            </div>
+            {% else %}
+            <p class="text-muted" id="panel-subtask-empty-msg">No checklist items yet.</p>
+            {% endfor %}
+        </div>
+        <form id="panel-add-subtask-form" style="display: flex; gap: 0.5rem; margin-top: 0.75rem;">
+            <input type="text" id="panel-subtask-title-input" placeholder="Add a checklist item…" style="flex: 1; padding: 0.45rem 0.65rem; border: 1px solid var(--border-color); border-radius: var(--radius-sm); background: var(--bg-surface); color: var(--text-primary); font-size: 0.85rem;">
+            <button type="submit" class="btn btn-primary btn-sm"><i class="fas fa-plus"></i></button>
+        </form>
+    </div>
+
+    <!-- Recent time entries -->
+    {% if task.time_entries %}
+    <div class="panel-section">
+        <div class="panel-section-label">Recent Time Entries</div>
+        {% for entry in task.time_entries[-5:]|reverse %}
+        <div class="time-entry" style="padding: 0.5rem 0.75rem; margin-bottom: 0.4rem;">
+            <div>
+                <strong style="font-size: 0.85rem;">{{ entry.duration_minutes }} min</strong>
+                {% if entry.description %}
+                    <span class="text-muted text-sm" style="margin-left: 0.5rem;">{{ entry.description }}</span>
+                {% endif %}
+            </div>
+            <span class="text-muted text-sm">{{ entry.created_at|ph_date }}</span>
+        </div>
+        {% endfor %}
+        {% if task.time_entries|length > 5 %}
+            <a href="{{ url_for('view_task', task_id=task.id) }}" class="text-sm" style="color: var(--primary); text-decoration: none; font-weight: 600;">
+                View all {{ task.time_entries|length }} entries →
+            </a>
+        {% endif %}
+    </div>
+    {% endif %}
+
+    <!-- Footer actions -->
+    <div class="panel-section" style="display: flex; gap: 0.5rem;">
+        <a href="{{ url_for('edit_task', task_id=task.id) }}" class="btn btn-primary btn-sm" style="flex: 1;">
+            <i class="fas fa-edit"></i> Edit
+        </a>
+        <button type="button" class="btn btn-danger btn-sm" id="panel-delete-task-btn" style="flex: 1;">
+            <i class="fas fa-trash"></i> Delete
+        </button>
+    </div>
+</div>

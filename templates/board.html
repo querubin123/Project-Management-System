@@ -1,0 +1,266 @@
+{% extends "base.html" %}
+
+{% block title %}Board - Project Management System{% endblock %}
+
+{% block content %}
+<div class="section-header">
+    <div>
+        <h1>🗂️ Board</h1>
+        <span class="subtitle">Drag cards between columns to update status</span>
+    </div>
+    <div style="display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: center;">
+        <div class="view-switcher">
+            <a href="{{ url_for('tasks') }}"><i class="fas fa-list"></i> List</a>
+            <a href="{{ url_for('board') }}" class="active"><i class="fas fa-columns"></i> Board</a>
+        </div>
+        <a href="{{ url_for('create_task') }}" class="btn btn-success">
+            <i class="fas fa-plus"></i> New Task
+        </a>
+    </div>
+</div>
+
+<!-- Filters -->
+<div class="card">
+    <form method="GET" style="display: flex; gap: 0.75rem; flex-wrap: wrap; align-items: end;">
+        <div class="form-group" style="margin-bottom: 0; flex: 1; min-width: 140px;">
+            <label for="priority"><i class="fas fa-flag"></i> Priority</label>
+            <select id="priority" name="priority">
+                <option value="">All</option>
+                <option value="low" {% if current_priority == 'low' %}selected{% endif %}>Low</option>
+                <option value="medium" {% if current_priority == 'medium' %}selected{% endif %}>Medium</option>
+                <option value="high" {% if current_priority == 'high' %}selected{% endif %}>High</option>
+            </select>
+        </div>
+        <div class="form-group" style="margin-bottom: 0; flex: 1; min-width: 140px;">
+            <label for="folder_id"><i class="fas fa-folder"></i> Folder</label>
+            <select id="folder_id" name="folder_id">
+                <option value="">All</option>
+                {% for folder in folders %}
+                    <option value="{{ folder.id }}" {% if current_folder == folder.id %}selected{% endif %}>{{ folder.name }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="form-group" style="margin-bottom: 0; flex: 1; min-width: 140px;">
+            <label for="tag"><i class="fas fa-tags"></i> Tag</label>
+            <select id="tag" name="tag">
+                <option value="">All</option>
+                {% for tag in all_tags %}
+                    <option value="{{ tag }}" {% if current_tag == tag %}selected{% endif %}>{{ tag }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <button type="submit" class="btn btn-primary" style="margin-bottom: 0;"><i class="fas fa-filter"></i> Apply</button>
+        <a href="{{ url_for('board') }}" class="btn btn-outline" style="margin-bottom: 0;"><i class="fas fa-times"></i> Clear</a>
+    </form>
+</div>
+
+<div class="board-wrap">
+    {% for col in columns %}
+    <div class="board-column">
+        <div class="board-column-header">
+            <span class="title"><i class="fas {{ col.icon }}"></i> {{ col.label }}</span>
+            <span class="board-column-count" data-count-for="{{ col.key }}">{{ col.tasks|length }}</span>
+        </div>
+        <div class="board-column-body" data-status="{{ col.key }}">
+            {% for task in col.tasks %}
+            <div class="board-card priority-border-{{ task.priority }}" draggable="true" data-task-id="{{ task.id }}">
+                <a href="{{ url_for('view_task', task_id=task.id) }}" class="task-link board-card-title" data-task-id="{{ task.id }}">{{ task.title }}</a>
+                <div class="board-card-meta">
+                    <span class="priority-{{ task.priority }}"><i class="fas fa-flag"></i> {{ task.priority }}</span>
+                    {% if task.due_date %}
+                        <span><i class="far fa-calendar-alt"></i> {{ task.due_date|ph_date }}</span>
+                    {% endif %}
+                    {% if task.id in active_timers %}
+                        <span class="timer-running-badge"><span class="dot"></span> Running</span>
+                    {% endif %}
+                    {% if task.subtasks %}
+                        <span><i class="fas fa-list-check"></i> {{ task.subtasks|selectattr('done')|list|length }}/{{ task.subtasks|length }}</span>
+                    {% endif %}
+                    <span><i class="fas fa-hourglass-half"></i> {{ task.get_total_time_hours() }}h</span>
+                </div>
+                {% if task.tags %}
+                <div style="margin-top: 0.4rem;">
+                    {% for tag in task.tags[:3] %}<span class="tag">{{ tag }}</span>{% endfor %}
+                </div>
+                {% endif %}
+            </div>
+            {% else %}
+            <div class="board-empty-col">No tasks here</div>
+            {% endfor %}
+        </div>
+        <div class="board-column-add">
+            <button type="button" class="board-add-toggle" data-status="{{ col.key }}">
+                <i class="fas fa-plus"></i> Add task
+            </button>
+            <form class="board-add-form" data-status="{{ col.key }}" style="display: none;">
+                <input type="text" class="board-add-input" placeholder="Task title…" autocomplete="off">
+            </form>
+        </div>
+    </div>
+    {% endfor %}
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    let draggedCard = null;
+
+    function attachCardEvents(card) {
+        card.addEventListener('dragstart', function() {
+            draggedCard = card;
+            card.classList.add('dragging');
+        });
+        card.addEventListener('dragend', function() {
+            card.classList.remove('dragging');
+            draggedCard = null;
+        });
+    }
+
+    document.querySelectorAll('.board-card').forEach(attachCardEvents);
+
+    document.querySelectorAll('.board-column-body').forEach(function(col) {
+        col.addEventListener('dragover', function(e) {
+            e.preventDefault();
+            col.classList.add('drag-over');
+        });
+        col.addEventListener('dragleave', function() {
+            col.classList.remove('drag-over');
+        });
+        col.addEventListener('drop', function(e) {
+            e.preventDefault();
+            col.classList.remove('drag-over');
+            if (!draggedCard) return;
+
+            const taskId = draggedCard.getAttribute('data-task-id');
+            const newStatus = col.getAttribute('data-status');
+            const sourceCol = draggedCard.closest('.board-column-body');
+
+            if (sourceCol === col) return;
+
+            const sourceStatus = sourceCol.getAttribute('data-status');
+            col.appendChild(draggedCard);
+            updateColumnCounts();
+
+            PMS.updateTaskField(taskId, 'status', newStatus)
+                .then(data => {
+                    if (!data.success) {
+                        // revert on failure
+                        sourceCol.appendChild(draggedCard);
+                        updateColumnCounts();
+                        showToast(data.error || 'Could not update task status', 'error');
+                    } else {
+                        showToast('Task moved to ' + newStatus.replace('_', ' '), 'success');
+                    }
+                })
+                .catch(() => {
+                    sourceCol.appendChild(draggedCard);
+                    updateColumnCounts();
+                    showToast('Error updating task status', 'error');
+                });
+        });
+    });
+
+    function updateColumnCounts() {
+        document.querySelectorAll('.board-column').forEach(function(colEl) {
+            const body = colEl.querySelector('.board-column-body');
+            const status = body.getAttribute('data-status');
+            const count = body.querySelectorAll('.board-card').length;
+            const badge = colEl.querySelector('[data-count-for="' + status + '"]');
+            if (badge) badge.textContent = count;
+
+            const emptyMsg = body.querySelector('.board-empty-col');
+            if (count === 0 && !emptyMsg) {
+                const div = document.createElement('div');
+                div.className = 'board-empty-col';
+                div.textContent = 'No tasks here';
+                body.appendChild(div);
+            } else if (count > 0 && emptyMsg) {
+                emptyMsg.remove();
+            }
+        });
+    }
+
+    // ===== Per-column quick add =====
+    function buildCard(task) {
+        const card = document.createElement('div');
+        card.className = 'board-card priority-border-' + task.priority;
+        card.setAttribute('draggable', 'true');
+        card.setAttribute('data-task-id', task.id);
+        card.innerHTML =
+            '<a href="/task/' + task.id + '" class="task-link board-card-title" data-task-id="' + task.id + '"></a>' +
+            '<div class="board-card-meta">' +
+            '<span class="priority-' + task.priority + '"><i class="fas fa-flag"></i> ' + task.priority + '</span>' +
+            '<span><i class="fas fa-hourglass-half"></i> ' + task.total_hours + 'h</span>' +
+            '</div>';
+        card.querySelector('.board-card-title').textContent = task.title;
+        return card;
+    }
+
+    document.querySelectorAll('.board-add-toggle').forEach(function(btn) {
+        btn.addEventListener('click', function() {
+            const status = btn.getAttribute('data-status');
+            const form = document.querySelector('.board-add-form[data-status="' + status + '"]');
+            btn.style.display = 'none';
+            form.style.display = 'flex';
+            form.querySelector('.board-add-input').focus();
+        });
+    });
+
+    document.querySelectorAll('.board-add-form').forEach(function(form) {
+        const status = form.getAttribute('data-status');
+        const input = form.querySelector('.board-add-input');
+        const toggleBtn = document.querySelector('.board-add-toggle[data-status="' + status + '"]');
+
+        function closeForm() {
+            form.style.display = 'none';
+            toggleBtn.style.display = 'block';
+            input.value = '';
+        }
+
+        input.addEventListener('keydown', function(e) {
+            if (e.key === 'Escape') closeForm();
+        });
+
+        form.addEventListener('submit', function(e) {
+            e.preventDefault();
+            const title = input.value.trim();
+            if (!title) { closeForm(); return; }
+
+            const formData = new FormData();
+            formData.append('title', title);
+            formData.append('status', status);
+            input.disabled = true;
+
+            fetch('/api/task/quick-add', { method: 'POST', body: formData })
+                .then(function(r) { return r.json(); })
+                .then(function(data) {
+                    input.disabled = false;
+                    if (!data.success) {
+                        showToast(data.error || 'Could not create task', 'error');
+                        return;
+                    }
+                    const body = document.querySelector('.board-column-body[data-status="' + status + '"]');
+                    const card = buildCard(data.task);
+                    body.appendChild(card);
+                    attachCardEvents(card);
+                    updateColumnCounts();
+                    showToast('Task "' + data.task.title + '" added', 'success');
+                    input.value = '';
+                    input.focus();
+                })
+                .catch(function() {
+                    input.disabled = false;
+                    showToast('Error creating task', 'error');
+                });
+        });
+
+        form.addEventListener('focusout', function(e) {
+            if (!input.value.trim() && !form.contains(e.relatedTarget)) {
+                setTimeout(closeForm, 120);
+            }
+        });
+    });
+});
+</script>
+{% endblock %}

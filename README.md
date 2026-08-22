@@ -161,8 +161,14 @@ project-management-system/
     ├── create_folder.html    # Create folder form
     ├── active_timers.html    # Active timers page
     ├── completed_tasks_report.html  # Completed tasks report
-    └── search.html           # Search results
+    └── mysearch.html         # Search results
 ```
+
+## ⚠️ Known Limitation
+
+Active timers are stored in memory (not in `project_data.json`), so a running
+timer is lost if the server restarts. Once a timer is stopped, the resulting
+time entry is saved permanently.
 
 ## 💻 Usage Guide
 

@@ -10,11 +10,11 @@
 
 <div class="card">
     {% if tasks %}
-        <p style="color: #718096; margin-bottom: 1rem;">Found {{ tasks|length }} result(s)</p>
+        <p style="color: var(--text-secondary); margin-bottom: 1rem;">Found {{ tasks|length }} result(s)</p>
         {% for task in tasks %}
         <div class="task-item">
             <div>
-                <a href="{{ url_for('view_task', task_id=task.id) }}" style="text-decoration: none; color: #1a1a2e; font-weight: 500;">
+                <a href="{{ url_for('view_task', task_id=task.id) }}" class="task-link" data-task-id="{{ task.id }}" style="text-decoration: none; color: var(--text-primary); font-weight: 500;">
                     {{ task.title }}
                 </a>
                 <span class="task-status status-{{ task.status }}">{{ task.status.replace('_', ' ') }}</span>
@@ -22,15 +22,15 @@
                 {% for tag in task.tags %}
                     <span class="tag">{{ tag }}</span>
                 {% endfor %}
-                <div style="font-size: 0.85rem; color: #718096; margin-top: 0.25rem;">
+                <div style="font-size: 0.85rem; color: var(--text-secondary); margin-top: 0.25rem;">
                     {{ task.description[:100] }}{% if task.description|length > 100 %}...{% endif %}
                 </div>
             </div>
             <div>
-                <span style="font-size: 0.85rem; color: #718096; margin-right: 1rem;">
+                <span style="font-size: 0.85rem; color: var(--text-secondary); margin-right: 1rem;">
                     {{ task.get_total_time_hours() }}h
                 </span>
-                <a href="{{ url_for('view_task', task_id=task.id) }}" class="btn btn-primary btn-sm">View</a>
+                <a href="{{ url_for('view_task', task_id=task.id) }}" class="task-link btn btn-primary btn-sm" data-task-id="{{ task.id }}">View</a>
             </div>
         </div>
         {% endfor %}

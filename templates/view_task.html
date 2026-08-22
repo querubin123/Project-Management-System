@@ -27,20 +27,18 @@
         <a href="{{ url_for('edit_task', task_id=task.id) }}" class="btn btn-primary">
             <i class="fas fa-edit"></i> Edit
         </a>
-        <a href="{{ url_for('delete_task', task_id=task.id) }}" 
-           class="btn btn-danger"
-           onclick="return confirm('Delete task \'{{ task.title }}\'? This action cannot be undone.')">
+        <button type="button" class="btn btn-danger" id="delete-task-btn">
             <i class="fas fa-trash"></i> Delete
-        </a>
+        </button>
     </div>
 </div>
 
 <!-- Timer Status Indicator -->
 {% if is_timer_running %}
-    <div style="background: #DCFCE7; padding: 0.75rem 1rem; border-radius: var(--radius-sm); margin-bottom: 1.5rem; border: 1px solid #86EFAC; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.5rem;">
+    <div style="background: rgba(34, 197, 94, 0.1); padding: 0.75rem 1rem; border-radius: var(--radius-sm); margin-bottom: 1.5rem; border: 1px solid rgba(34, 197, 94, 0.4); display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.5rem;">
         <div>
-            <span style="color: #22C55E; font-weight: 600;">🟢</span>
-            <strong style="color: #166534;">Timer is running on this task!</strong>
+            <span style="color: var(--success); font-weight: 600;">🟢</span>
+            <strong style="color: var(--success);">Timer is running on this task!</strong>
             <span class="text-muted" style="margin-left: 0.5rem;">
                 Click "Stop Timer" to log time
             </span>
@@ -140,6 +138,43 @@
     </div>
 </div>
 
+<!-- Subtasks / Checklist -->
+<div class="card">
+    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.75rem;">
+        <h2 class="card-title" style="margin-bottom: 0;"><i class="fas fa-list-check"></i> Checklist</h2>
+        <span class="text-muted text-sm" id="subtask-progress-label">
+            {% set done = task.subtasks|selectattr('done')|list|length %}
+            {{ done }}/{{ task.subtasks|length }} done
+        </span>
+    </div>
+
+    <div class="progress-bar-track" style="margin-bottom: 1rem;">
+        {% set pct = (done / task.subtasks|length * 100) if task.subtasks|length else 0 %}
+        <div class="progress-bar-fill" id="subtask-progress-fill" data-initial-pct="{{ pct }}"></div>
+    </div>
+
+    <div id="subtask-list">
+        {% for st in task.subtasks %}
+        <div class="subtask-item {% if st.done %}done{% endif %}" data-subtask-id="{{ st.id }}">
+            <button type="button" class="subtask-checkbox {% if st.done %}checked{% endif %}">
+                {% if st.done %}<i class="fas fa-check"></i>{% endif %}
+            </button>
+            <span class="subtask-title">{{ st.title }}</span>
+            <button type="button" class="subtask-delete" aria-label="Delete subtask">
+                <i class="fas fa-xmark"></i>
+            </button>
+        </div>
+        {% else %}
+        <p class="text-muted" id="subtask-empty-msg">No checklist items yet. Add one below.</p>
+        {% endfor %}
+    </div>
+
+    <form id="add-subtask-form" style="display: flex; gap: 0.5rem; margin-top: 1rem;">
+        <input type="text" id="subtask-title-input" placeholder="Add a checklist item…" style="flex: 1; padding: 0.5rem 0.75rem; border: 1px solid var(--border-color); border-radius: var(--radius-sm); background: var(--bg-surface); color: var(--text-primary);">
+        <button type="submit" class="btn btn-primary btn-sm"><i class="fas fa-plus"></i> Add</button>
+    </form>
+</div>
+
 <!-- Time Entries -->
 <div class="card">
     <h2 class="card-title"><i class="fas fa-history"></i> Time Entries</h2>
@@ -167,172 +202,16 @@
 </div>
 
 <script>
-// Timer functionality - WITHOUT the annoying leave warning
-let timerInterval = null;
-let isTimerRunning = false;
-
-// Check if timer is already running on page load
 document.addEventListener('DOMContentLoaded', function() {
-    checkTimerStatus('{{ task.id }}');
+    // Timer and checklist logic live once in base.html (shared with the
+    // slide-in panel) — this page just wires them up with no ID prefix,
+    // instead of re-implementing the same fetch calls a second time.
+    PMS.initTimerWidget('{{ task.id }}', '');
+    PMS.initChecklist('{{ task.id }}', '');
+
+    document.getElementById('delete-task-btn').addEventListener('click', function() {
+        PMS.confirmDeleteTask('{{ task.id }}', '{{ task.title }}');
+    });
 });
-
-function checkTimerStatus(taskId) {
-    fetch(`/task/${taskId}/timer/status`)
-        .then(response => response.json())
-        .then(data => {
-            if (data.is_running) {
-                isTimerRunning = true;
-                document.getElementById('start-timer-btn').style.display = 'none';
-                document.getElementById('stop-timer-btn').style.display = 'block';
-                document.getElementById('cancel-timer-btn').style.display = 'block';
-                document.getElementById('timer-description').textContent = '⏱️ Timer running...';
-                document.getElementById('timer-display').classList.add('running');
-                
-                const startTime = new Date(data.start_time);
-                startTimerDisplay(startTime);
-                showMessage('Timer is running', 'success');
-            }
-        })
-        .catch(error => console.error('Error checking timer status:', error));
-}
-
-function startTimer(taskId) {
-    fetch(`/task/${taskId}/timer/start`, {
-        method: 'POST',
-        headers: {
-            'Content-Type': 'application/json'
-        }
-    })
-    .then(response => response.json())
-    .then(data => {
-        if (data.success) {
-            isTimerRunning = true;
-            document.getElementById('start-timer-btn').style.display = 'none';
-            document.getElementById('stop-timer-btn').style.display = 'block';
-            document.getElementById('cancel-timer-btn').style.display = 'block';
-            document.getElementById('timer-description').textContent = '⏱️ Timer running...';
-            document.getElementById('timer-display').classList.add('running');
-            showMessage('Timer started!', 'success');
-            
-            const startTime = new Date(data.start_time);
-            startTimerDisplay(startTime);
-        } else {
-            showMessage(data.error || 'Error starting timer', 'error');
-        }
-    })
-    .catch(error => {
-        console.error('Error:', error);
-        showMessage('Error starting timer', 'error');
-    });
-}
-
-function startTimerDisplay(startTime) {
-    if (timerInterval) {
-        clearInterval(timerInterval);
-    }
-    
-    timerInterval = setInterval(function() {
-        const now = new Date();
-        const diff = (now - startTime) / 1000;
-        const hours = Math.floor(diff / 3600);
-        const minutes = Math.floor((diff % 3600) / 60);
-        const seconds = Math.floor(diff % 60);
-        
-        const display = document.getElementById('timer-display');
-        display.textContent = `${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
-    }, 1000);
-}
-
-function stopTimer(taskId) {
-    const description = prompt('Enter a description for this time entry:', `Worked on {{ task.title }}`);
-    if (description === null) {
-        return;
-    }
-    
-    const formData = new FormData();
-    formData.append('description', description);
-    
-    fetch(`/task/${taskId}/timer/stop`, {
-        method: 'POST',
-        body: formData
-    })
-    .then(response => response.json())
-    .then(data => {
-        if (data.success) {
-            isTimerRunning = false;
-            document.getElementById('start-timer-btn').style.display = 'block';
-            document.getElementById('stop-timer-btn').style.display = 'none';
-            document.getElementById('cancel-timer-btn').style.display = 'none';
-            document.getElementById('timer-description').textContent = '✅ Timer stopped';
-            document.getElementById('timer-display').textContent = '00:00:00';
-            document.getElementById('timer-display').classList.remove('running');
-            showMessage(`Timer stopped! ${data.duration_minutes} minutes logged.`, 'success');
-            
-            if (timerInterval) {
-                clearInterval(timerInterval);
-                timerInterval = null;
-            }
-            
-            setTimeout(() => {
-                location.reload();
-            }, 1500);
-        } else {
-            showMessage(data.error || 'Error stopping timer', 'error');
-        }
-    })
-    .catch(error => {
-        console.error('Error:', error);
-        showMessage('Error stopping timer', 'error');
-    });
-}
-
-function cancelTimer(taskId) {
-    if (!confirm('Cancel the running timer without saving?')) {
-        return;
-    }
-    
-    fetch(`/task/${taskId}/timer/cancel`, {
-        method: 'POST',
-        headers: {
-            'Content-Type': 'application/json'
-        }
-    })
-    .then(response => response.json())
-    .then(data => {
-        if (data.success) {
-            isTimerRunning = false;
-            document.getElementById('start-timer-btn').style.display = 'block';
-            document.getElementById('stop-timer-btn').style.display = 'none';
-            document.getElementById('cancel-timer-btn').style.display = 'none';
-            document.getElementById('timer-description').textContent = '⏹️ Timer cancelled';
-            document.getElementById('timer-display').textContent = '00:00:00';
-            document.getElementById('timer-display').classList.remove('running');
-            showMessage('Timer cancelled', 'warning');
-            
-            if (timerInterval) {
-                clearInterval(timerInterval);
-                timerInterval = null;
-            }
-        } else {
-            showMessage(data.error || 'Error cancelling timer', 'error');
-        }
-    })
-    .catch(error => {
-        console.error('Error:', error);
-        showMessage('Error cancelling timer', 'error');
-    });
-}
-
-function showMessage(message, type) {
-    const msgDiv = document.getElementById('timer-message');
-    msgDiv.textContent = message;
-    msgDiv.style.color = type === 'success' ? '#16A34A' : type === 'error' ? '#DC2626' : '#D97706';
-    
-    setTimeout(() => {
-        if (msgDiv.textContent === message) {
-            msgDiv.textContent = '';
-        }
-    }, 5000);
-}
 </script>
 {% endblock %}

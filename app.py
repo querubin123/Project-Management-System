@@ -6,7 +6,7 @@ import pytz
 from project_manager import ProjectManager, Task, Folder, TimeEntry, print_task
 
 app = Flask(__name__)
-app.secret_key = 'your-secret-key-here-change-in-production'
+app.secret_key = os.environ.get('SECRET_KEY', 'dev-secret-key-change-in-production')
 
 # Define Philippine Timezone (UTC+8)
 PH_TIMEZONE = pytz.timezone('Asia/Manila')
@@ -14,11 +14,26 @@ PH_TIMEZONE = pytz.timezone('Asia/Manila')
 # Use a persistent storage path
 DATA_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'project_data.json')
 
+# Shared value sets — single source of truth for every route that validates
+# a task's status or priority (edit form, board drag-drop, inline edit,
+# bulk actions, quick-add).
+VALID_STATUSES = ('pending', 'in_progress', 'completed', 'archived')
+VALID_PRIORITIES = ('low', 'medium', 'high')
+
 # Initialize the project manager with the data file
 pm = ProjectManager(DATA_FILE)
 
-# Store active timers in memory (supports multiple simultaneous timers)
-active_timers = {}
+# Active timers are persisted on the ProjectManager (survive server restarts)
+active_timers = pm.active_timers
+
+
+@app.context_processor
+def inject_sidebar_data():
+    """Make folder list and active timer count available to every template (sidebar)."""
+    return {
+        'sidebar_folders': pm.list_folders(),
+        'sidebar_active_timer_count': len(active_timers)
+    }
 
 
 # ============ TIMEZONE HELPERS ============
@@ -139,13 +154,9 @@ def start_timer(task_id):
         return jsonify({'error': 'Timer already running for this task'}), 400
     
     now = get_ph_time()
-    
-    active_timers[task_id] = {
-        'start_time': now.isoformat(),
-        'task_id': task_id,
-        'task_title': task.title
-    }
-    
+
+    pm.start_timer(task_id, now.isoformat(), task.title)
+
     return jsonify({
         'success': True,
         'message': f'Timer started for "{task.title}"',
@@ -182,8 +193,8 @@ def stop_timer(task_id):
         end_utc = end_time.astimezone(pytz.UTC)
         
         entry = pm.add_time_entry(task_id, start_utc, end_utc, description)
-        del active_timers[task_id]
-        
+        pm.cancel_timer(task_id)
+
         return jsonify({
             'success': True,
             'message': f'Timer stopped for "{task.title}"',
@@ -225,8 +236,7 @@ def timer_status(task_id):
 @app.route('/task/<task_id>/timer/cancel', methods=['POST'])
 def cancel_timer(task_id):
     """Cancel the running timer without saving."""
-    if task_id in active_timers:
-        del active_timers[task_id]
+    if pm.cancel_timer(task_id):
         return jsonify({'success': True, 'message': 'Timer cancelled'})
     return jsonify({'error': 'No active timer found'}), 400
 
@@ -386,33 +396,196 @@ def delete_folder(folder_id):
 
 @app.route('/tasks')
 def tasks():
-    """List all tasks with filters."""
+    """List all tasks with filters, sorting, and pagination."""
     status = request.args.get('status')
     priority = request.args.get('priority')
     tag = request.args.get('tag')
     folder_id = request.args.get('folder_id')
-    
+    sort_by = request.args.get('sort_by', 'updated_at')
+    order = request.args.get('order', 'desc')
+    page = request.args.get('page', 1, type=int) or 1
+
     filtered_tasks = pm.list_tasks(
         folder_id=folder_id if folder_id else None,
         status=status if status else None,
         priority=priority if priority else None,
         tag=tag if tag else None
     )
-    
+
+    filtered_tasks = pm.sort_tasks(filtered_tasks, sort_by=sort_by, order=order)
+    pagination = pm.paginate(filtered_tasks, page=page, per_page=10)
+
     folders = pm.list_folders()
     all_tags = set()
     for task in pm.list_tasks():
         all_tags.update(task.tags)
-    
+
     return render_template('tasks.html', 
-                         tasks=filtered_tasks,
+                         tasks=pagination['page_items'],
+                         pagination=pagination,
                          folders=folders,
                          all_tags=sorted(all_tags),
                          current_status=status,
                          current_priority=priority,
                          current_tag=tag,
                          current_folder=folder_id,
+                         current_sort=sort_by,
+                         current_order=order,
                          active_timers=active_timers)
+
+
+def _apply_to_existing_tasks(task_ids, fn):
+    """
+    Run fn(task_id) for every id in task_ids that still exists, skipping any
+    that were deleted out from under this request. Returns the number
+    actually applied (rather than trusting the submitted count), which is
+    also what gets shown in the flash message.
+    """
+    applied = 0
+    for tid in task_ids:
+        if tid in pm.tasks:
+            fn(tid)
+            applied += 1
+    return applied
+
+
+@app.route('/tasks/bulk-action', methods=['POST'])
+def bulk_task_action():
+    """Perform a bulk action (delete/move/status) on selected tasks."""
+    task_ids = request.form.getlist('task_ids')
+    action = request.form.get('action')
+
+    if not task_ids:
+        flash('No tasks selected', 'error')
+        return redirect(url_for('tasks'))
+
+    try:
+        if action == 'delete':
+            count = _apply_to_existing_tasks(task_ids, pm.delete_task)
+            flash(f'Deleted {count} task(s)', 'success')
+        elif action == 'move':
+            folder_id = request.form.get('folder_id')
+            if not folder_id:
+                flash('Please choose a folder to move to', 'error')
+                return redirect(url_for('tasks'))
+            count = _apply_to_existing_tasks(task_ids, lambda tid: pm.move_task_to_folder(tid, folder_id))
+            flash(f'Moved {count} task(s)', 'success')
+        elif action in VALID_STATUSES:
+            count = _apply_to_existing_tasks(task_ids, lambda tid: pm.update_task(tid, status=action))
+            flash(f'Updated status for {count} task(s)', 'success')
+        else:
+            flash('Unknown bulk action', 'error')
+    except Exception as e:
+        flash(f'Error performing bulk action: {str(e)}', 'error')
+
+    return redirect(url_for('tasks'))
+
+
+@app.route('/board')
+def board():
+    """Kanban board view of tasks, grouped by status."""
+    priority = request.args.get('priority')
+    tag = request.args.get('tag')
+    folder_id = request.args.get('folder_id')
+
+    filtered_tasks = pm.list_tasks(
+        folder_id=folder_id if folder_id else None,
+        priority=priority if priority else None,
+        tag=tag if tag else None
+    )
+
+    columns = [
+        {'key': 'pending', 'label': 'Pending', 'icon': 'fa-circle-notch'},
+        {'key': 'in_progress', 'label': 'In Progress', 'icon': 'fa-spinner'},
+        {'key': 'completed', 'label': 'Completed', 'icon': 'fa-check-circle'},
+        {'key': 'archived', 'label': 'Archived', 'icon': 'fa-box-archive'},
+    ]
+    for col in columns:
+        col_tasks = [t for t in filtered_tasks if t.status == col['key']]
+        col['tasks'] = pm.sort_tasks(col_tasks, sort_by='updated_at', order='desc')
+
+    folders = pm.list_folders()
+    all_tags = set()
+    for task in pm.list_tasks():
+        all_tags.update(task.tags)
+
+    return render_template('board.html',
+                         columns=columns,
+                         folders=folders,
+                         all_tags=sorted(all_tags),
+                         current_priority=priority,
+                         current_tag=tag,
+                         current_folder=folder_id,
+                         active_timers=active_timers)
+
+
+@app.route('/task/<task_id>/field', methods=['POST'])
+def update_task_field(task_id):
+    """
+    Generic single-field quick-update, used by every quick-edit surface in the
+    app: the Kanban board's drag-and-drop, inline editing on the task list,
+    and the slide-in panel's status switcher. Replaces what used to be two
+    separate near-identical endpoints (update-status / update-priority).
+    """
+    task = pm.get_task(task_id)
+    if not task:
+        return jsonify({'error': 'Task not found'}), 404
+
+    payload = request.get_json(silent=True) or {}
+    field = request.form.get('field') or payload.get('field')
+    value = request.form.get('value') or payload.get('value')
+
+    field_validators = {
+        'status': VALID_STATUSES,
+        'priority': VALID_PRIORITIES,
+    }
+    if field not in field_validators:
+        return jsonify({'error': 'Unsupported field'}), 400
+    if value not in field_validators[field]:
+        return jsonify({'error': f'Invalid {field}'}), 400
+
+    pm.update_task(task_id, **{field: value})
+    return jsonify({'success': True, 'task_id': task_id, 'field': field, 'value': value})
+
+
+@app.route('/api/task/quick-add', methods=['POST'])
+def quick_add_task():
+    """Create a task from just a title — used by the topbar and board quick-add inputs."""
+    payload = request.get_json(silent=True) or {}
+    title = (request.form.get('title') or payload.get('title') or '').strip()
+    if not title:
+        return jsonify({'error': 'Title is required'}), 400
+
+    status = request.form.get('status') or payload.get('status') or 'pending'
+    if status not in VALID_STATUSES:
+        return jsonify({'error': 'Invalid status'}), 400
+
+    folder_id = request.form.get('folder_id') or payload.get('folder_id') or None
+    if folder_id and folder_id not in pm.folders:
+        return jsonify({'error': 'Folder not found'}), 400
+
+    try:
+        task = pm.create_task(title=title, folder_id=folder_id)
+        if status != 'pending':
+            pm.update_task(task.id, status=status)
+            task = pm.get_task(task.id)
+    except Exception as e:
+        return jsonify({'error': str(e)}), 400
+
+    return jsonify({
+        'success': True,
+        'task': {
+            'id': task.id,
+            'title': task.title,
+            'status': task.status,
+            'priority': task.priority,
+            'due_date': task.due_date,
+            'tags': task.tags,
+            'total_hours': task.get_total_time_hours(),
+            'subtasks_total': len(task.subtasks),
+            'subtasks_done': sum(1 for s in task.subtasks if s.get('done')),
+        }
+    })
 
 
 @app.route('/task/create', methods=['GET', 'POST'])
@@ -474,6 +647,20 @@ def view_task(task_id):
                          task=task, 
                          pm=pm, 
                          active_timers=active_timers,
+                         is_timer_running=is_timer_running)
+
+
+@app.route('/task/<task_id>/panel')
+def task_panel(task_id):
+    """Render a compact HTML fragment for the slide-in task detail panel."""
+    task = pm.get_task(task_id)
+    if not task:
+        return '<div class="empty-state"><p>Task not found.</p></div>', 404
+
+    is_timer_running = task_id in active_timers
+    return render_template('_task_panel.html',
+                         task=task,
+                         pm=pm,
                          is_timer_running=is_timer_running)
 
 
@@ -608,6 +795,77 @@ def move_task(task_id):
         flash(f'Error moving task: {str(e)}', 'error')
     
     return redirect(url_for('view_task', task_id=task_id))
+
+
+@app.route('/task/<task_id>/subtask/add', methods=['POST'])
+def add_subtask(task_id):
+    """Add a subtask/checklist item to a task."""
+    task = pm.get_task(task_id)
+    if not task:
+        return jsonify({'error': 'Task not found'}), 404
+
+    title = request.form.get('title', '').strip()
+    if not title:
+        return jsonify({'error': 'Subtask title is required'}), 400
+
+    subtask = pm.add_subtask(task_id, title)
+    return jsonify({'success': True, 'subtask': subtask, 'progress': pm.get_task(task_id).get_subtask_progress()})
+
+
+@app.route('/task/<task_id>/subtask/<subtask_id>/toggle', methods=['POST'])
+def toggle_subtask(task_id, subtask_id):
+    """Toggle a subtask's done state."""
+    task = pm.get_task(task_id)
+    if not task:
+        return jsonify({'error': 'Task not found'}), 404
+
+    subtask = pm.toggle_subtask(task_id, subtask_id)
+    if subtask is None:
+        return jsonify({'error': 'Subtask not found'}), 404
+
+    return jsonify({'success': True, 'subtask': subtask, 'progress': pm.get_task(task_id).get_subtask_progress()})
+
+
+@app.route('/task/<task_id>/subtask/<subtask_id>/delete', methods=['POST'])
+def delete_subtask(task_id, subtask_id):
+    """Delete a subtask from a task."""
+    task = pm.get_task(task_id)
+    if not task:
+        return jsonify({'error': 'Task not found'}), 404
+
+    deleted = pm.delete_subtask(task_id, subtask_id)
+    if not deleted:
+        return jsonify({'error': 'Subtask not found'}), 404
+
+    return jsonify({'success': True, 'progress': pm.get_task(task_id).get_subtask_progress()})
+
+
+@app.route('/api/dashboard-chart-data')
+def api_dashboard_chart_data():
+    """API endpoint providing aggregated data for dashboard charts."""
+    all_tasks = pm.list_tasks()
+
+    status_counts = {}
+    for t in all_tasks:
+        status_counts[t.status] = status_counts.get(t.status, 0) + 1
+
+    priority_counts = {}
+    for t in all_tasks:
+        priority_counts[t.priority] = priority_counts.get(t.priority, 0) + 1
+
+    folder_hours = []
+    for folder in pm.list_folders():
+        hours = sum(pm.get_task(tid).get_total_time_hours() for tid in folder.task_ids if pm.get_task(tid))
+        folder_hours.append({'name': folder.name, 'hours': round(hours, 2)})
+
+    trend = pm.get_weekly_time_trend(14)
+
+    return jsonify({
+        'status_counts': status_counts,
+        'priority_counts': priority_counts,
+        'folder_hours': folder_hours,
+        'weekly_trend': trend
+    })
 
 
 @app.route('/search')
@@ -778,4 +1036,6 @@ def api_task(task_id):
 
 if __name__ == '__main__':
     os.makedirs('templates', exist_ok=True)
-    app.run(debug=True, host='0.0.0.0', port=5000)
+    debug_mode = os.environ.get('FLASK_ENV', 'development') != 'production'
+    port = int(os.environ.get('PORT', 5000))
+    app.run(debug=debug_mode, host='0.0.0.0', port=port)

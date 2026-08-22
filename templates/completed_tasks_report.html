@@ -44,15 +44,18 @@
 
 <!-- Report Text Preview -->
 <div class="card">
-    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem;">
+    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem; flex-wrap: wrap; gap: 0.5rem;">
         <h3 class="card-title" style="margin-bottom: 0;"><i class="fas fa-file-alt"></i> Report Preview</h3>
-        <span class="text-muted" style="font-size: 0.75rem;">
-            <i class="far fa-clock"></i> Generated: {{ report.generated_at|ph_datetime }}
-        </span>
+        <div style="display: flex; align-items: center; gap: 0.75rem;">
+            <span class="text-muted" style="font-size: 0.75rem;">
+                <i class="far fa-clock"></i> Generated: {{ report.generated_at|ph_datetime }}
+            </span>
+            <button type="button" class="btn btn-primary btn-sm" id="copy-report-btn">
+                <i class="fas fa-copy" id="copy-report-icon"></i> <span id="copy-report-label">Copy</span>
+            </button>
+        </div>
     </div>
-    <div style="background: #0F172A; padding: 1.5rem; border-radius: var(--radius-sm); font-family: 'Courier New', monospace; font-size: 0.85rem; white-space: pre-wrap; max-height: 500px; overflow-y: auto; border: 1px solid var(--gray-200); color: #E2E8F0;">
-        {{ text_report }}
-    </div>
+    <div id="report-preview-text" style="background: #0F172A; padding: 1.5rem; border-radius: var(--radius-sm); font-family: 'Courier New', monospace; font-size: 0.85rem; white-space: pre-wrap; max-height: 500px; overflow-y: auto; border: 1px solid var(--gray-200); color: #E2E8F0;">{{ text_report }}</div>
 </div>
 
 <div class="grid-3">
@@ -156,7 +159,7 @@
                         <td style="padding: 0.75rem; text-align: center; font-weight: 600; color: var(--gray-500);">{{ loop.index }}</td>
                         <td style="padding: 0.75rem;">
                             <div>
-                                <a href="{{ url_for('view_task', task_id=task.id) }}" style="text-decoration: none; color: var(--gray-900); font-weight: 500;">
+                                <a href="{{ url_for('view_task', task_id=task.id) }}" class="task-link" data-task-id="{{ task.id }}" style="text-decoration: none; color: var(--gray-900); font-weight: 500;">
                                     {{ task.title }}
                                 </a>
                                 {% if task.description %}
@@ -165,13 +168,7 @@
                             </div>
                         </td>
                         <td style="padding: 0.75rem; text-align: center;">
-                            {% if task.priority == 'high' %}
-                                <span style="padding: 0.25rem 0.75rem; border-radius: 20px; font-size: 0.7rem; font-weight: 600; display: inline-block; background: #FEE2E2; color: #991B1B;">High</span>
-                            {% elif task.priority == 'medium' %}
-                                <span style="padding: 0.25rem 0.75rem; border-radius: 20px; font-size: 0.7rem; font-weight: 600; display: inline-block; background: #FEF3C7; color: #92400E;">Medium</span>
-                            {% else %}
-                                <span style="padding: 0.25rem 0.75rem; border-radius: 20px; font-size: 0.7rem; font-weight: 600; display: inline-block; background: #D1FAE5; color: #065F46;">Low</span>
-                            {% endif %}
+                            <span class="priority-pill-{{ task.priority }}" style="padding: 0.25rem 0.75rem; border-radius: 20px; font-size: 0.7rem; font-weight: 600; display: inline-block;">{{ task.priority|capitalize }}</span>
                         </td>
                         <td style="padding: 0.75rem; text-align: center;">
                             {% for tag in task.tags[:2] %}
@@ -188,7 +185,7 @@
                             <span class="text-muted">{{ task.time_entries_count }}</span>
                         </td>
                         <td style="padding: 0.75rem; text-align: center;">
-                            <a href="{{ url_for('view_task', task_id=task.id) }}" class="btn btn-primary btn-sm" style="padding: 0.2rem 0.5rem; font-size: 0.7rem;">
+                            <a href="{{ url_for('view_task', task_id=task.id) }}" class="task-link btn btn-primary btn-sm" data-task-id="{{ task.id }}" style="padding: 0.2rem 0.5rem; font-size: 0.7rem;">
                                 <i class="fas fa-eye"></i>
                             </a>
                         </td>
@@ -225,4 +222,49 @@
         </div>
     </div>
 </div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.getElementById('copy-report-btn').addEventListener('click', function() {
+    const text = document.getElementById('report-preview-text').textContent;
+    const icon = document.getElementById('copy-report-icon');
+    const label = document.getElementById('copy-report-label');
+
+    function showCopied() {
+        icon.className = 'fas fa-check';
+        label.textContent = 'Copied!';
+        showToast('Report copied to clipboard', 'success');
+        setTimeout(function() {
+            icon.className = 'fas fa-copy';
+            label.textContent = 'Copy';
+        }, 1800);
+    }
+
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(showCopied).catch(function() {
+            fallbackCopy(text, showCopied);
+        });
+    } else {
+        fallbackCopy(text, showCopied);
+    }
+
+    function fallbackCopy(text, onDone) {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.focus();
+        ta.select();
+        try {
+            document.execCommand('copy');
+            onDone();
+        } catch (e) {
+            showToast('Could not copy — please select and copy manually', 'error');
+        }
+        document.body.removeChild(ta);
+    }
+});
+</script>
 {% endblock %}

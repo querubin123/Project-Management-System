@@ -79,6 +79,39 @@ class Task:
         """Get total time spent on this task in hours."""
         return round(self.get_total_time() / 60.0, 2)
 
+    def add_subtask(self, title: str) -> dict:
+        subtask = {
+            'id': str(uuid.uuid4())[:8],
+            'title': title,
+            'done': False,
+            'created_at': datetime.now(pytz.UTC).isoformat()
+        }
+        self.subtasks.append(subtask)
+        self.updated_at = datetime.now(pytz.UTC).isoformat()
+        return subtask
+
+    def toggle_subtask(self, subtask_id: str) -> Optional[dict]:
+        for st in self.subtasks:
+            if st.get('id') == subtask_id:
+                st['done'] = not st.get('done', False)
+                self.updated_at = datetime.now(pytz.UTC).isoformat()
+                return st
+        return None
+
+    def delete_subtask(self, subtask_id: str) -> bool:
+        before = len(self.subtasks)
+        self.subtasks = [st for st in self.subtasks if st.get('id') != subtask_id]
+        if len(self.subtasks) != before:
+            self.updated_at = datetime.now(pytz.UTC).isoformat()
+            return True
+        return False
+
+    def get_subtask_progress(self) -> dict:
+        total = len(self.subtasks)
+        done = sum(1 for st in self.subtasks if st.get('done'))
+        pct = round(done / total * 100) if total else 0
+        return {'total': total, 'done': done, 'percent': pct}
+
     def to_dict(self) -> dict:
         data = asdict(self)
         data['time_entries'] = [entry.to_dict() for entry in self.time_entries]
@@ -88,6 +121,16 @@ class Task:
     def from_dict(cls, data: dict) -> 'Task':
         time_entries = [TimeEntry.from_dict(te) for te in data.get('time_entries', [])]
         data = {k: v for k, v in data.items() if k != 'time_entries'}
+        # Migrate legacy string-only subtasks to structured dicts
+        raw_subtasks = data.get('subtasks', [])
+        migrated = []
+        for st in raw_subtasks:
+            if isinstance(st, str):
+                migrated.append({'id': str(uuid.uuid4())[:8], 'title': st, 'done': False,
+                                  'created_at': datetime.now(pytz.UTC).isoformat()})
+            else:
+                migrated.append(st)
+        data['subtasks'] = migrated
         task = cls(**data)
         task.time_entries = time_entries
         return task
@@ -127,6 +170,7 @@ class ProjectManager:
         self.data_file = data_file
         self.tasks: Dict[str, Task] = {}
         self.folders: Dict[str, Folder] = {}
+        self.active_timers: Dict[str, dict] = {}
         self.load_data()
 
     def load_data(self) -> None:
@@ -143,18 +187,25 @@ class ProjectManager:
                 self.folders = {}
                 for folder_id, folder_data in data.get('folders', {}).items():
                     self.folders[folder_id] = Folder.from_dict(folder_data)
-                    
+
+                # Restore active timers, but drop any pointing at tasks that no longer exist
+                self.active_timers = {
+                    tid: t for tid, t in data.get('active_timers', {}).items() if tid in self.tasks
+                }
+
                 print(f"✅ Loaded {len(self.tasks)} tasks and {len(self.folders)} folders from {self.data_file}")
             except Exception as e:
                 print(f"⚠️ Error loading data: {e}")
                 self.tasks = {}
                 self.folders = {}
+                self.active_timers = {}
 
     def save_data(self) -> None:
         """Save data to JSON file."""
         data = {
             'tasks': {task_id: task.to_dict() for task_id, task in self.tasks.items()},
-            'folders': {folder_id: folder.to_dict() for folder_id, folder in self.folders.items()}
+            'folders': {folder_id: folder.to_dict() for folder_id, folder in self.folders.items()},
+            'active_timers': self.active_timers
         }
         with open(self.data_file, 'w') as f:
             json.dump(data, f, indent=2)
@@ -294,6 +345,89 @@ class ProjectManager:
         self.folders[folder_id].task_ids.append(task_id)
         self.save_data()
 
+    # ==================== Subtask Operations ====================
+
+    def add_subtask(self, task_id: str, title: str) -> dict:
+        if task_id not in self.tasks:
+            raise ValueError(f"Task '{task_id}' not found")
+        subtask = self.tasks[task_id].add_subtask(title)
+        self.save_data()
+        return subtask
+
+    def toggle_subtask(self, task_id: str, subtask_id: str) -> Optional[dict]:
+        if task_id not in self.tasks:
+            raise ValueError(f"Task '{task_id}' not found")
+        result = self.tasks[task_id].toggle_subtask(subtask_id)
+        self.save_data()
+        return result
+
+    def delete_subtask(self, task_id: str, subtask_id: str) -> bool:
+        if task_id not in self.tasks:
+            raise ValueError(f"Task '{task_id}' not found")
+        result = self.tasks[task_id].delete_subtask(subtask_id)
+        self.save_data()
+        return result
+
+    # ==================== Timer Operations ====================
+
+    def start_timer(self, task_id: str, start_time_iso: str, task_title: str) -> dict:
+        self.active_timers[task_id] = {
+            'start_time': start_time_iso,
+            'task_id': task_id,
+            'task_title': task_title
+        }
+        self.save_data()
+        return self.active_timers[task_id]
+
+    def cancel_timer(self, task_id: str) -> bool:
+        if task_id in self.active_timers:
+            del self.active_timers[task_id]
+            self.save_data()
+            return True
+        return False
+
+    # ==================== Sorting / Pagination ====================
+
+    @staticmethod
+    def sort_tasks(tasks: List[Task], sort_by: str = 'updated_at', order: str = 'desc') -> List[Task]:
+        reverse = order != 'asc'
+
+        def key_fn(t: Task):
+            if sort_by == 'due_date':
+                return t.due_date or ('9999' if reverse else '0000')
+            if sort_by == 'priority':
+                weight = {'high': 3, 'medium': 2, 'low': 1}
+                return weight.get(t.priority, 0)
+            if sort_by == 'title':
+                return t.title.lower()
+            if sort_by == 'total_time':
+                return t.get_total_time()
+            if sort_by == 'created_at':
+                return t.created_at
+            return t.updated_at
+
+        try:
+            return sorted(tasks, key=key_fn, reverse=reverse)
+        except TypeError:
+            return tasks
+
+    @staticmethod
+    def paginate(items: List[Any], page: int = 1, per_page: int = 10) -> dict:
+        total = len(items)
+        total_pages = max(1, (total + per_page - 1) // per_page)
+        page = max(1, min(page, total_pages))
+        start = (page - 1) * per_page
+        end = start + per_page
+        return {
+            'page_items': items[start:end],
+            'page': page,
+            'per_page': per_page,
+            'total': total,
+            'total_pages': total_pages,
+            'has_prev': page > 1,
+            'has_next': page < total_pages
+        }
+
     # ==================== Time Entry Operations ====================
 
     def add_time_entry(self, task_id: str, start_time: datetime, end_time: datetime,
@@ -374,6 +508,7 @@ class ProjectManager:
                 if task.id in folder.task_ids:
                     folder_name = folder.name
                     break
+            task_info['folder'] = folder_name
             
             if folder_name not in folder_stats:
                 folder_stats[folder_name] = {'count': 0, 'hours': 0}
@@ -420,29 +555,12 @@ class ProjectManager:
         lines.append(f"• Average Time per Task: {report['average_hours']:.2f} hours")
         lines.append("")
         
-        # By Priority
-        lines.append("🎯 BY PRIORITY")
-        lines.append("-" * 40)
-        for priority in ['high', 'medium', 'low']:
-            count = report['by_priority'].get(priority, 0)
-            hours = report['by_priority_hours'].get(priority, 0)
-            emoji = "🔴" if priority == 'high' else "🟡" if priority == 'medium' else "🟢"
-            lines.append(f"  {emoji} {priority.upper()}: {count} tasks ({hours:.2f} hours)")
-        lines.append("")
-        
-        # By Folder
-        if report['by_folder']:
-            lines.append("📁 BY FOLDER")
-            lines.append("-" * 40)
-            for folder, stats in sorted(report['by_folder'].items(), key=lambda x: x[1]['hours'], reverse=True):
-                lines.append(f"  📂 {folder}: {stats['count']} tasks ({stats['hours']:.2f} hours)")
-            lines.append("")
-        
         # Task List
         lines.append("✅ COMPLETED TASKS")
         lines.append("-" * 40)
         for i, task in enumerate(report['tasks'], 1):
-            lines.append(f"\n  {i}. {task['title']}")
+            lines.append(f"\n  📂 {task['folder']}")
+            lines.append(f"  {i}. {task['title']}")
             lines.append(f"     • Priority: {task['priority']}")
             lines.append(f"     • Time Spent: {task['total_hours']:.2f} hours")
             lines.append(f"     • Time Entries: {task['time_entries_count']}")
@@ -596,6 +714,29 @@ class ProjectManager:
                 any(query in tag.lower() for tag in task.tags)):
                 results.append(task)
         return results
+
+    def get_weekly_time_trend(self, days: int = 14) -> Dict[str, float]:
+        """Get total hours logged per day for the last N days (UTC date keys)."""
+        now = datetime.now(pytz.UTC)
+        start = now - timedelta(days=days - 1)
+        buckets = {}
+        for i in range(days):
+            d = (start + timedelta(days=i)).strftime('%Y-%m-%d')
+            buckets[d] = 0.0
+
+        for task in self.tasks.values():
+            for entry in task.time_entries:
+                try:
+                    entry_date = datetime.fromisoformat(entry.created_at)
+                except ValueError:
+                    continue
+                if entry_date.tzinfo is None:
+                    entry_date = pytz.UTC.localize(entry_date)
+                key = entry_date.astimezone(pytz.UTC).strftime('%Y-%m-%d')
+                if key in buckets:
+                    buckets[key] += entry.duration_minutes / 60.0
+
+        return {k: round(v, 2) for k, v in buckets.items()}
 
     def get_overdue_tasks(self) -> List[Task]:
         """Get all overdue tasks."""

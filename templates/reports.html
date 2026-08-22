@@ -31,7 +31,7 @@
     <div class="card">
         <h3 class="card-title">📊 Status Breakdown</h3>
         {% for status, count in status_counts.items() %}
-            <div style="display: flex; justify-content: space-between; padding: 0.4rem 0; border-bottom: 1px solid #f1f5f9;">
+            <div style="display: flex; justify-content: space-between; padding: 0.4rem 0; border-bottom: 1px solid var(--border-color);">
                 <span class="text-muted">{{ status.replace('_', ' ') }}</span>
                 <span><strong>{{ count }}</strong></span>
             </div>
@@ -40,7 +40,7 @@
     <div class="card">
         <h3 class="card-title">🎯 Priority Breakdown</h3>
         {% for priority, count in priority_counts.items() %}
-            <div style="display: flex; justify-content: space-between; padding: 0.4rem 0; border-bottom: 1px solid #f1f5f9;">
+            <div style="display: flex; justify-content: space-between; padding: 0.4rem 0; border-bottom: 1px solid var(--border-color);">
                 <span class="priority-{{ priority }}">{{ priority }}</span>
                 <span><strong>{{ count }}</strong></span>
             </div>
@@ -49,7 +49,7 @@
     <div class="card">
         <h3 class="card-title">⏰ Time by Folder</h3>
         {% for item in folder_time %}
-            <div style="display: flex; justify-content: space-between; padding: 0.4rem 0; border-bottom: 1px solid #f1f5f9;">
+            <div style="display: flex; justify-content: space-between; padding: 0.4rem 0; border-bottom: 1px solid var(--border-color);">
                 <span class="text-muted">{{ item.name }}</span>
                 <span><strong>{{ item.hours }}h</strong></span>
             </div>
@@ -63,7 +63,7 @@
         {% for task in overdue_tasks %}
         <div class="task-item">
             <div>
-                <a href="{{ url_for('view_task', task_id=task.id) }}" style="text-decoration: none; color: #dc2626; font-weight: 500;">
+                <a href="{{ url_for('view_task', task_id=task.id) }}" class="task-link" data-task-id="{{ task.id }}" style="text-decoration: none; color: var(--danger); font-weight: 500;">
                     {{ task.title }}
                 </a>
                 <span class="task-status status-{{ task.status }}">{{ task.status.replace('_', ' ') }}</span>
@@ -71,7 +71,7 @@
                     📅 {{ task.due_date|ph_date }}
                 </span>
             </div>
-            <a href="{{ url_for('view_task', task_id=task.id) }}" class="btn btn-primary btn-sm">View</a>
+            <a href="{{ url_for('view_task', task_id=task.id) }}" class="task-link btn btn-primary btn-sm" data-task-id="{{ task.id }}">View</a>
         </div>
         {% endfor %}
     {% else %}
@@ -86,7 +86,7 @@
     <div style="overflow-x: auto;">
         <table style="width: 100%; border-collapse: collapse;">
             <thead>
-                <tr style="background: #f8fafc; border-bottom: 2px solid #e2e8f0;">
+                <tr style="background: var(--gray-100); border-bottom: 2px solid var(--border-color);">
                     <th style="padding: 0.75rem; text-align: left;">Folder</th>
                     <th style="padding: 0.75rem; text-align: center;">Tasks</th>
                     <th style="padding: 0.75rem; text-align: center;">Completed</th>
@@ -96,7 +96,7 @@
             </thead>
             <tbody>
                 {% for stats in folder_stats %}
-                <tr style="border-bottom: 1px solid #f1f5f9;">
+                <tr style="border-bottom: 1px solid var(--border-color);">
                     <td style="padding: 0.75rem;">📁 {{ stats.folder_name }}</td>
                     <td style="padding: 0.75rem; text-align: center;">{{ stats.task_count }}</td>
                     <td style="padding: 0.75rem; text-align: center;">{{ stats.completed_tasks }}</td>

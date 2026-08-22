@@ -15,17 +15,18 @@
         <div class="card" style="cursor: pointer;" onclick="window.location='{{ folder_url }}'">
             <h3 style="margin-bottom: 0.5rem;">📁 {{ folder.name }}</h3>
             {% if folder.description %}
-                <p style="color: #718096; font-size: 0.9rem;">{{ folder.description }}</p>
+                <p style="color: var(--text-secondary); font-size: 0.9rem;">{{ folder.description }}</p>
             {% endif %}
             <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 1rem;">
-                <span style="font-size: 0.85rem; color: #718096;">
+                <span style="font-size: 0.85rem; color: var(--text-secondary);">
                     {{ folder.task_ids|length }} tasks
                 </span>
                 <div>
                     <a href="{{ folder_url }}" class="btn btn-primary btn-sm">View</a>
-                    <a href="{{ url_for('delete_folder', folder_id=folder.id) }}" 
-                       class="btn btn-danger btn-sm"
-                       onclick="return confirm('Delete this folder?')">Delete</a>
+                    <button type="button" class="btn btn-danger btn-sm delete-folder-btn"
+                       data-delete-url="{{ url_for('delete_folder', folder_id=folder.id) }}"
+                       data-folder-name="{{ folder.name }}"
+                       onclick="event.stopPropagation()">Delete</button>
                 </div>
             </div>
         </div>
@@ -38,4 +39,15 @@
         </div>
     </div>
 {% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.querySelectorAll('.delete-folder-btn').forEach(function(btn) {
+    btn.addEventListener('click', function(e) {
+        e.stopPropagation();
+        PMS.confirmDeleteFolder(btn.getAttribute('data-delete-url'), btn.getAttribute('data-folder-name'));
+    });
+});
+</script>
 {% endblock %}

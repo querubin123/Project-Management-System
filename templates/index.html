@@ -12,8 +12,8 @@
         <a href="{{ url_for('create_task') }}" class="btn btn-success">
             <i class="fas fa-plus"></i> New Task
         </a>
-        <a href="{{ url_for('active_timers_view') }}" class="btn btn-primary">
-            <i class="fas fa-clock"></i> Active Timers
+        <a href="{{ url_for('create_folder') }}" class="btn btn-primary">
+            <i class="fas fa-folder-plus"></i> New Folder
         </a>
     </div>
 </div>
@@ -23,36 +23,50 @@
         <span class="stat-icon">📌</span>
         <div class="stat-number">{{ total_tasks }}</div>
         <div class="stat-label">Total Tasks</div>
+        <div class="text-muted text-sm" style="margin-top: 0.35rem;">
+            {{ completed_tasks }} done · {{ in_progress_tasks }} active · {{ pending_tasks }} pending
+        </div>
     </div>
-    <div class="stat-card success">
-        <span class="stat-icon">✅</span>
-        <div class="stat-number">{{ completed_tasks }}</div>
-        <div class="stat-label">Completed</div>
-    </div>
-    <div class="stat-card warning">
-        <span class="stat-icon">⏳</span>
-        <div class="stat-number">{{ in_progress_tasks }}</div>
-        <div class="stat-label">In Progress</div>
-    </div>
-    <div class="stat-card danger">
-        <span class="stat-icon">⚠️</span>
+    <div class="stat-card {% if overdue_tasks > 0 %}danger{% endif %}">
+        <span class="stat-icon">{% if overdue_tasks > 0 %}⚠️{% else %}🎉{% endif %}</span>
         <div class="stat-number">{{ overdue_tasks }}</div>
         <div class="stat-label">Overdue</div>
+        {% if overdue_tasks > 0 %}
+        <a href="{{ url_for('reports') }}" class="text-sm" style="color: var(--danger); font-weight: 600; text-decoration: none;">Review now →</a>
+        {% else %}
+        <div class="text-muted text-sm" style="margin-top: 0.35rem;">All caught up</div>
+        {% endif %}
     </div>
-    <div class="stat-card">
-        <span class="stat-icon">📋</span>
-        <div class="stat-number">{{ pending_tasks }}</div>
-        <div class="stat-label">Pending</div>
-    </div>
-    <div class="stat-card success">
+    <div class="stat-card {% if active_timer_count > 0 %}success{% endif %}">
         <span class="stat-icon">🟢</span>
-        <div class="stat-number" style="color: #22C55E;">{{ active_timer_count }}</div>
+        <div class="stat-number">{{ active_timer_count }}</div>
         <div class="stat-label">Active Timers</div>
+        {% if active_timer_count > 0 %}
+        <a href="{{ url_for('active_timers_view') }}" class="text-sm" style="color: var(--success); font-weight: 600; text-decoration: none;">View running →</a>
+        {% else %}
+        <div class="text-muted text-sm" style="margin-top: 0.35rem;">None running</div>
+        {% endif %}
     </div>
     <div class="stat-card primary">
         <span class="stat-icon">⏱️</span>
         <div class="stat-number">{{ total_time_hours }}</div>
         <div class="stat-label">Total Hours Tracked</div>
+    </div>
+</div>
+
+<div class="card">
+    <h3 class="card-title"><i class="fas fa-chart-line"></i> Time Logged — Last 14 Days</h3>
+    <div id="trend-chart" style="min-height: 240px;"></div>
+</div>
+
+<div class="grid-2">
+    <div class="card">
+        <h3 class="card-title"><i class="fas fa-flag"></i> Priority Breakdown</h3>
+        <div id="priority-chart" style="min-height: 220px;"></div>
+    </div>
+    <div class="card">
+        <h3 class="card-title"><i class="fas fa-folder"></i> Hours by Folder</h3>
+        <div id="folder-chart" style="min-height: 220px;"></div>
     </div>
 </div>
 
@@ -69,7 +83,7 @@
         {% for task in recent_tasks %}
         <div class="task-item">
             <div class="task-info">
-                <a href="{{ url_for('view_task', task_id=task.id) }}" class="task-title">
+                <a href="{{ url_for('view_task', task_id=task.id) }}" class="task-link task-title" data-task-id="{{ task.id }}">
                     {{ task.title }}
                 </a>
                 <span class="task-status status-{{ task.status }}">{{ task.status.replace('_', ' ') }}</span>
@@ -84,7 +98,7 @@
                 <span class="text-muted" style="margin-right: 1rem; font-size: 0.85rem;">
                     <i class="fas fa-hourglass-half"></i> {{ task.get_total_time_hours() }}h
                 </span>
-                <a href="{{ url_for('view_task', task_id=task.id) }}" class="btn btn-primary btn-sm">
+                <a href="{{ url_for('view_task', task_id=task.id) }}" class="task-link btn btn-primary btn-sm" data-task-id="{{ task.id }}">
                     View
                 </a>
             </div>
@@ -102,31 +116,81 @@
         </div>
     {% endif %}
 </div>
+{% endblock %}
 
-<div class="card">
-    <h2 class="card-title"><i class="fas fa-bolt"></i> Quick Actions</h2>
-    <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
-        <a href="{{ url_for('create_task') }}" class="btn btn-success">
-            <i class="fas fa-plus"></i> New Task
-        </a>
-        <a href="{{ url_for('create_folder') }}" class="btn btn-primary">
-            <i class="fas fa-folder-plus"></i> New Folder
-        </a>
-        <a href="{{ url_for('tasks', status='pending') }}" class="btn btn-warning">
-            <i class="fas fa-clock"></i> Pending
-        </a>
-        <a href="{{ url_for('tasks', status='in_progress') }}" class="btn btn-primary">
-            <i class="fas fa-spinner"></i> In Progress
-        </a>
-        <a href="{{ url_for('tasks', status='completed') }}" class="btn btn-success">
-            <i class="fas fa-check"></i> Completed
-        </a>
-        <a href="{{ url_for('reports_date_range') }}" class="btn btn-outline">
-            <i class="fas fa-chart-line"></i> Date Reports
-        </a>
-        <a href="{{ url_for('active_timers_view') }}" class="btn btn-outline">
-            <i class="fas fa-clock"></i> Active Timers
-        </a>
-    </div>
-</div>
+{% block scripts %}
+<script>
+(function() {
+    const PRIORITY_COLORS = { high: '#EF4444', medium: '#F59E0B', low: '#22C55E' };
+
+    function isDark() {
+        return document.documentElement.getAttribute('data-theme') === 'dark';
+    }
+
+    function baseLayout(extra) {
+        const textColor = isDark() ? '#E2E8F0' : '#334155';
+        return Object.assign({
+            paper_bgcolor: 'rgba(0,0,0,0)',
+            plot_bgcolor: 'rgba(0,0,0,0)',
+            font: { family: 'Inter, sans-serif', color: textColor, size: 12 },
+            margin: { t: 10, r: 10, b: 30, l: 40 },
+            showlegend: true,
+            legend: { orientation: 'h', y: -0.15 }
+        }, extra || {});
+    }
+
+    const plotConfig = { displayModeBar: false, responsive: true };
+    let lastData = null;
+
+    function renderCharts(data) {
+        lastData = data;
+
+        // Priority pie
+        const prioLabels = Object.keys(data.priority_counts);
+        const prioValues = Object.values(data.priority_counts);
+        const prioColors = prioLabels.map(p => PRIORITY_COLORS[p] || '#94A3B8');
+        if (prioValues.length) {
+            Plotly.newPlot('priority-chart', [{
+                labels: prioLabels, values: prioValues, type: 'pie', hole: 0.55,
+                marker: { colors: prioColors }, textinfo: 'label+percent'
+            }], baseLayout(), plotConfig);
+        } else {
+            document.getElementById('priority-chart').innerHTML = '<div class="empty-state"><p>No tasks yet</p></div>';
+        }
+
+        // Folder hours bar
+        const folderNames = data.folder_hours.map(f => f.name);
+        const folderHours = data.folder_hours.map(f => f.hours);
+        if (folderNames.length) {
+            Plotly.newPlot('folder-chart', [{
+                x: folderHours, y: folderNames, type: 'bar', orientation: 'h',
+                marker: { color: '#4F46E5' }
+            }], baseLayout({ showlegend: false, xaxis: { title: 'Hours' } }), plotConfig);
+        } else {
+            document.getElementById('folder-chart').innerHTML = '<div class="empty-state"><p>No folders yet</p></div>';
+        }
+
+        // Weekly trend line
+        const trendDates = Object.keys(data.weekly_trend);
+        const trendHours = Object.values(data.weekly_trend);
+        Plotly.newPlot('trend-chart', [{
+            x: trendDates, y: trendHours, type: 'scatter', mode: 'lines+markers',
+            line: { color: '#4F46E5', shape: 'spline', width: 3 },
+            marker: { color: '#4F46E5', size: 6 },
+            fill: 'tozeroy', fillcolor: 'rgba(79, 70, 229, 0.1)'
+        }], baseLayout({ showlegend: false, yaxis: { title: 'Hours' } }), plotConfig);
+    }
+
+    document.addEventListener('DOMContentLoaded', function() {
+        fetch('/api/dashboard-chart-data')
+            .then(r => r.json())
+            .then(renderCharts)
+            .catch(() => showToast('Could not load dashboard charts', 'error'));
+    });
+
+    document.addEventListener('pms-theme-change', function() {
+        if (lastData) renderCharts(lastData);
+    });
+})();
+</script>
 {% endblock %}
