@@ -1,58 +1,59 @@
 # 📋 Project Management System
 
-A comprehensive project management application built with Flask that allows you to manage tasks, folders, time tracking, and generate detailed reports with Philippine Timezone support.
+A ClickUp-style project management app built with Flask — tasks, folders, a Kanban board, time tracking, and reports, with a full dark-mode UI and Philippine Timezone support.
 
 ## ✨ Features
 
+### 🧭 Navigation
+
+- Collapsible left sidebar (Dashboard, Tasks, Board, Reports, Timers) with a live folder list and per-folder task counts
+- Dark mode, persisted across visits
+- Global quick search and quick-add ("New Task") in the top bar
+- Keyboard shortcuts — press **?** in the app to see the full list (`n` new task, `/` search, `d`/`t`/`b` navigate, `Esc` close)
+- Slide-in task detail panel — click any task anywhere (list, board, folder, dashboard, search) to view/edit it without leaving the page
+
 ### 📊 Dashboard
 
-- Real-time statistics overview
-- Task status distribution
-- Priority breakdown
-- Recent tasks quick view
-- Active timer count
+- Key stats (total tasks, overdue, active timers, hours tracked) with quick links where something needs attention
+- Interactive charts (priority breakdown, hours by folder, 14-day time trend)
+- Recent activity feed
 
 ### 📌 Task Management
 
-- Create, edit, and delete tasks
-- Set priorities: Low, Medium, High
-- Track task status: Pending, In Progress, Completed, Archived
-- Add due dates and tags
-- Filter and search tasks
-- Bulk delete completed tasks
+- Create, edit, and delete tasks; priorities (Low/Medium/High) and statuses (Pending/In Progress/Completed/Archived)
+- Due dates and comma-separated tags, with tag-based filtering and search
+- **Kanban board** with drag-and-drop status changes and a "+ Add task" quick-add per column
+- **Inline editing** — change status/priority directly from the task list, no need to open the task
+- **Checklists/subtasks** on any task, with a progress bar
+- Bulk actions on the task list — select multiple tasks to delete, move to a folder, or change status at once
+- Sorting and pagination on the task list
 
 ### 📁 Folder Organization
 
-- Create and manage folders
-- Nested folder structure
-- Move tasks between folders
-- Folder statistics
+- Create and manage folders (with optional nesting via a parent folder)
+- Move tasks between folders, individually or in bulk
+- Per-folder statistics
 
 ### ⏱️ Time Tracking
 
-- Start and stop timers for tasks
+- Start/stop/cancel timers per task, with multiple timers running simultaneously
+- **Timers persist across server restarts** (stored in `project_data.json`, not just memory)
 - Manual time entry
-- Real-time timer display
-- Multiple simultaneous timers
-- Philippine Timezone support (PHT/UTC+8)
-- Automatic status updates
+- Philippine Timezone display (PHT/UTC+8) throughout
+- Automatic status update (pending → in progress) when time is first logged
 
 ### 📈 Reports & Analytics
 
-- Overall project statistics
-- Status and priority breakdowns
-- Date range reports
-- Folder performance metrics
-- Overdue task tracking
-- Completed tasks report with bullet format
-- Time analysis by task and folder
+- Overall stats: status/priority breakdowns, folder performance, overdue tasks
+- Date-range reports with per-task and per-folder time breakdowns
+- Completed Tasks Report — copy-to-clipboard text preview (one click), plus a downloadable `.txt` and a JSON API version
 
 ## 🚀 Quick Start
 
 ### Prerequisites
 
-- Python 3.8 or higher
-- pip (Python package manager)
+- Python 3.8–3.12 recommended (very new Python versions may lack prebuilt wheels for `pandas`)
+- pip
 
 ### Installation
 
@@ -74,6 +75,7 @@ A comprehensive project management application built with Flask that allows you 
 
    ```bash
    pip install -r requirements.txt
+   # If `pip` isn't recognized on Windows, use: python -m pip install -r requirements.txt
    ```
 
 4. Run the application:
@@ -107,6 +109,7 @@ A comprehensive project management application built with Flask that allows you 
    | Plan | `Free` |
 
 6. Click **Create Web Service**
+7. Set the `SECRET_KEY` environment variable to a random string, and `FLASK_ENV=production`
 
 Your app will be live at:
 
@@ -115,16 +118,12 @@ Your app will be live at:
 ### Deploy to Heroku
 
 1. Install Heroku CLI
-2. Create a `Procfile`:
-
-   ```text
-   web: gunicorn app:app
-   ```
-
+2. A `Procfile` is already included (`web: gunicorn app:app`)
 3. Deploy:
 
    ```bash
    heroku create project-management-system
+   heroku config:set SECRET_KEY=$(python -c "import secrets; print(secrets.token_hex(32))")
    git push heroku main
    heroku open
    ```
@@ -140,82 +139,85 @@ az webapp up --runtime PYTHON:3.11 --sku B1 --logs
 
 ```text
 project-management-system/
-├── app.py                    # Main Flask application
-├── project_manager.py        # Backend logic
-├── requirements.txt          # Python dependencies
-├── README.md                 # This file
-├── render.yaml               # Render deployment config
-├── project_data.json         # Data storage (auto-created)
-└── templates/                # HTML templates
-    ├── base.html             # Base template
-    ├── index.html            # Dashboard
-    ├── tasks.html            # Task management
-    ├── folders.html          # Folder management
-    ├── view_task.html        # Task details
-    ├── create_task.html      # Create task form
-    ├── edit_task.html        # Edit task form
-    ├── delete_task.html      # Delete confirmation
-    ├── reports.html          # Reports dashboard
-    ├── reports_date_range.html  # Date range reports
-    ├── view_folder.html      # Folder details
-    ├── create_folder.html    # Create folder form
-    ├── active_timers.html    # Active timers page
-    ├── completed_tasks_report.html  # Completed tasks report
-    └── mysearch.html         # Search results
+├── app.py                        # Main Flask application (routes)
+├── project_manager.py            # Backend logic (Task/Folder/TimeEntry models, ProjectManager)
+├── requirements.txt               # Python dependencies
+├── Procfile                       # gunicorn start command, for Heroku/Render
+├── .gitignore
+├── README.md                      # This file
+├── project_data.json              # Data storage (auto-created; tasks, folders, active timers)
+└── templates/
+    ├── base.html                  # Sidebar, top bar, dark mode, toasts, confirm modal,
+    │                               #   slide-in task panel chrome, keyboard shortcuts — shared
+    │                               #   by every page
+    ├── index.html                 # Dashboard
+    ├── tasks.html                 # Task list (filters, sort, bulk actions, inline edit)
+    ├── board.html                 # Kanban board (drag-and-drop, per-column quick-add)
+    ├── _task_panel.html           # Fragment rendered into the slide-in task panel
+    ├── view_task.html             # Full task detail page
+    ├── create_task.html           # Create task form
+    ├── edit_task.html             # Edit task form
+    ├── delete_task.html           # Delete confirmation page
+    ├── folders.html                # Folder list
+    ├── create_folder.html         # Create folder form
+    ├── view_folder.html           # Folder details
+    ├── active_timers.html         # All currently running timers
+    ├── reports.html               # Overall reports dashboard
+    ├── reports_date_range.html    # Date range reports
+    ├── completed_tasks_report.html # Completed tasks report (with copy-to-clipboard)
+    └── mysearch.html              # Search results
 ```
 
-## ⚠️ Known Limitation
+## ⌨️ Keyboard Shortcuts
 
-Active timers are stored in memory (not in `project_data.json`), so a running
-timer is lost if the server restarts. Once a timer is stopped, the resulting
-time entry is saved permanently.
+| Key | Action |
+|---|---|
+| `n` | Open quick-add (new task) |
+| `/` | Focus search |
+| `d` | Go to Dashboard |
+| `t` | Go to Tasks |
+| `b` | Go to Board |
+| `Esc` | Close the open panel/dialog/quick-add |
+| `?` | Show the shortcuts help dialog |
+
+Shortcuts are disabled while typing in any field, and navigation shortcuts are suppressed while a panel or dialog is open.
 
 ## 💻 Usage Guide
 
 ### Creating a Task
 
-1. Click **New Task** button
-2. Fill in task details
-3. Select a folder (optional)
-4. Add due date and tags
-5. Click **Create Task**
+- **Quick-add**: click "New Task" in the top bar (or a column's "+ Add task" on the Board), type a title, press Enter. Fast, but title-only.
+- **Full form**: "More options" next to quick-add, or the Tasks page — lets you set description, priority, folder, due date, and tags.
 
 ### Tracking Time
 
-1. Open a task
+1. Open a task (full page or the slide-in panel)
 2. Click **Start Timer**
 3. Work on the task
-4. Click **Stop Timer**
-5. Add a description
-6. Time is automatically logged
+4. Click **Stop Timer**, add a description
+5. Time is logged automatically — and the timer survives a server restart if you forget to stop it
 
-### Running Multiple Timers
+### Using the Board
 
-1. Open Task A → Click **Start Timer**
-2. Open Task B in new tab → Click **Start Timer**
-3. Open Task C in new tab → Click **Start Timer**
-4. Click **Timers** in navigation to see all running timers
-5. Stop individual timers from the Timers page
+1. Go to **Board** in the sidebar
+2. Drag a card between columns to change its status
+3. Use each column's "+ Add task" to create a task directly into that status
 
 ### Managing Folders
 
-1. Go to **Folders** page
-2. Click **New Folder**
-3. Enter folder name and description
-4. Select parent folder (optional)
+1. Go to **Folders** (or use the sidebar's folder list)
+2. Click **New Folder**, enter a name and optional description/parent folder
 
 ### Generating Reports
 
-1. Go to **Reports** page
-2. Select **Date Range Report** for custom date filtering
-3. Select **Completed Tasks Report** for bullet-format report
-4. Choose start and end dates
-5. Click **Generate Report**
+1. Go to **Reports** in the sidebar
+2. **Date Range** for custom date filtering, or **Completed Tasks** for the bullet-format report
+3. On the Completed Tasks report, use the **Copy** button to copy the whole report to your clipboard in one click
 
 ## 🛠️ Technologies Used
 
 - **Backend:** Python 3.11, Flask 2.3+
-- **Frontend:** HTML5, CSS3, JavaScript, Font Awesome Icons
+- **Frontend:** HTML5, CSS3 (custom, with light/dark theming via CSS variables), vanilla JavaScript, Plotly.js (dashboard charts), Font Awesome Icons
 - **Database:** JSON file storage
 - **Timezone:** Philippine Time (PHT/UTC+8)
 - **Deployment:** Render, Heroku, Azure
@@ -225,36 +227,43 @@ time entry is saved permanently.
 | Endpoint | Method | Description |
 |---|---|---|
 | `/api/tasks` | `GET` | Get all tasks (JSON) |
-| `/api/task/<id>` | `GET` | Get specific task (JSON) |
+| `/api/task/<id>` | `GET` | Get a specific task (JSON) |
+| `/api/task/quick-add` | `POST` | Create a task from just a title (`title`, optional `status`/`folder_id`) |
+| `/task/<id>/field` | `POST` | Quick-update a single field (`field=status\|priority`, `value=...`) — used by the board, inline edit, and panel |
+| `/task/<id>/panel` | `GET` | HTML fragment for the slide-in task panel |
+| `/task/<id>/subtask/add` | `POST` | Add a checklist item |
+| `/task/<id>/subtask/<sub_id>/toggle` | `POST` | Toggle a checklist item done/not done |
+| `/task/<id>/subtask/<sub_id>/delete` | `POST` | Delete a checklist item |
+| `/tasks/bulk-action` | `POST` | Bulk delete/move/status-change (`task_ids[]`, `action`, optional `folder_id`) |
 | `/api/timers/active` | `GET` | Get all active timers |
-| `/api/completed-tasks-report` | `GET` | Get completed tasks report (JSON) |
 | `/task/<id>/timer/start` | `POST` | Start timer |
 | `/task/<id>/timer/stop` | `POST` | Stop timer |
 | `/task/<id>/timer/status` | `GET` | Check timer status |
 | `/task/<id>/timer/cancel` | `POST` | Cancel timer |
+| `/api/dashboard-chart-data` | `GET` | Aggregated data for the dashboard charts |
+| `/api/completed-tasks-report` | `GET` | Completed tasks report (JSON) |
 
 ## 🔧 Environment Variables
 
 | Variable | Description | Required |
 |---|---|---|
-| `SECRET_KEY` | Flask secret key | Yes |
+| `SECRET_KEY` | Flask secret key | Recommended in production (falls back to a dev default otherwise) |
 | `PORT` | Port to run on | No (default: 5000) |
-| `FLASK_ENV` | Environment (development/production) | No |
+| `FLASK_ENV` | Set to `production` to disable debug mode | No |
 
 ## 📝 Data Storage
 
-The application uses JSON file storage by default (`project_data.json`). For production, consider upgrading to:
+The application uses JSON file storage (`project_data.json`) — tasks, folders, and **active timers** all live there, so nothing is lost on a restart. For production at scale, consider upgrading to:
 
-- **MongoDB:** `pip install pymongo`
+- **SQLite:** built into Python, easiest incremental upgrade
 - **PostgreSQL:** `pip install psycopg2`
-- **SQLite:** Built-in with Python
+- **MongoDB:** `pip install pymongo`
+
+Note: on some free-tier hosts (e.g. Render's free plan) the filesystem is ephemeral, meaning `project_data.json` can be wiped on redeploy — export/back up your data if that matters to you.
 
 ## 🧪 Testing
 
 ```bash
-# Run tests (if you have test files)
-python -m pytest tests/
-
 # Check code style
 flake8 app.py project_manager.py
 ```
@@ -269,7 +278,7 @@ flake8 app.py project_manager.py
 
 ## 📄 License
 
-This project is licensed under the MIT License 
+This project is licensed under the MIT License
 
 ## 👨‍💻 Author
 
@@ -292,26 +301,12 @@ This project is licensed under the MIT License
 - [ ] Export reports (PDF/Excel)
 - [ ] Mobile app (React Native)
 - [ ] Integration with calendars
-- [ ] Time tracking visualization
+- [ ] Recurring tasks
 - [ ] File attachments
+- [ ] Tag support in quick-add (currently full-form only)
 
 ---
 
 ⭐ **Star this repository if you find it helpful!**
 
-Made with ❤️ by [Querubin Zacarias]
-
----
-
-## Additional Files
-
-### requirements.txt
-
-```text
-Flask>=2.3.0
-pandas>=2.0.0
-plotly>=5.14.0
-python-dateutil>=2.8.2
-pytz>=2023.3
-gunicorn>=20.1.0
-```
+Made with ❤️ by Querubin Zacarias
